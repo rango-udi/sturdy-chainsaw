@@ -77,6 +77,12 @@ class RegistrationPolicy(graphene.ObjectType):
         return settings.FUZCAKE_ENABLED or settings.POLICY['accounts']['registration']['email_verification_required']
 
 
+class SocialLoginPolicy(graphene.ObjectType):
+    """Provider availability for clients; OAuth credentials remain server-only."""
+    google = graphene.Boolean(required=True)
+    facebook = graphene.Boolean(required=True)
+
+
 class CatalogBrowsingPolicy(graphene.ObjectType):
     """Public read bounds only; no channel, credential or permission selectors."""
     default_page_size = graphene.Int(required=True)
@@ -475,6 +481,7 @@ class DirectMessagingPolicy(graphene.ObjectType):
 
 
 class PublicConfig(graphene.ObjectType):
+    social_login = graphene.Field(SocialLoginPolicy, required=True)
     direct_messaging=graphene.Field(DirectMessagingPolicy,required=True)
     wallet_payments=graphene.Field(WalletPaymentsPolicy,required=True)
     product_reviews=graphene.Field(ProductReviewsPolicy,required=True)
@@ -527,6 +534,11 @@ class PublicConfig(graphene.ObjectType):
     cart = graphene.Field(CartPolicy, required=True)
     username_guidance = graphene.String(required=True)
     username_presets = graphene.List(graphene.NonNull(graphene.String), required=True)
+
+    @staticmethod
+    def resolve_social_login(root, info):
+        from apps.accounts.social_auth import provider_enabled
+        return {'google': provider_enabled('google'), 'facebook': provider_enabled('facebook')}
 
     @staticmethod
     def resolve_carrier_changes(root,info):

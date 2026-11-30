@@ -11413,6 +11413,27 @@
     ]
   },
   {
+    "name": "confirmSocialEmailVerification",
+    "operationName": "ConfirmSocialEmailVerification",
+    "kind": "mutation",
+    "group": "Accounts",
+    "module": "apps.accounts.schema",
+    "description": "Confirm provider signup email ownership using its single-use mailbox proof.",
+    "args": [
+      {
+        "name": "token",
+        "type": "String!",
+        "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "String",
+        "json": false,
+        "options": []
+      }
+    ]
+  },
+  {
     "name": "createGradingBatch",
     "operationName": "CreateGradingBatch",
     "kind": "mutation",

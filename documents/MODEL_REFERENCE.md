@@ -213,6 +213,22 @@ Permissions: Django model permissions only; API scope still applies.
 
 
 
+## accounts.SocialIdentity
+
+Provider-scoped stable identity; email is never an identity key.
+
+| Attribute | Storage type | null / blank | Default | Limits / choices | Relation |
+|---|---|---|---|---|---|
+| `id` | `BigAutoField` | False / True | `NOT_PROVIDED` |  |  |
+| `user` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | accounts.User |
+| `provider` | `CharField` | False / False | `NOT_PROVIDED` | max_length=16; choices=GOOGLE,FACEBOOK |  |
+| `subject` | `CharField` | False / False | `NOT_PROVIDED` | max_length=255 |  |
+| `created_at` | `DateTimeField` | False / True | `NOT_PROVIDED` |  |  |
+
+Permissions: Django model permissions only; API scope still applies.
+
+- `social_identity_provider_subject_unique`: `{'name': 'social_identity_provider_subject_unique', 'fields': ('provider', 'subject')}`
+
 ## accounts.User
 
 Platform identity; contact verification is independent of registration.

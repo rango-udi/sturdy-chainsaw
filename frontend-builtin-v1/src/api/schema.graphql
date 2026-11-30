@@ -3772,6 +3772,7 @@ type GradeSubmitAffected {
 }
 
 type PublicConfig {
+  socialLogin: SocialLoginPolicy!
   directMessaging: DirectMessagingPolicy!
   walletPayments: WalletPaymentsPolicy!
   productReviews: ProductReviewsPolicy!
@@ -3824,6 +3825,14 @@ type PublicConfig {
   cart: CartPolicy!
   usernameGuidance: String!
   usernamePresets: [String!]!
+}
+
+"""
+Provider availability for clients; OAuth credentials remain server-only.
+"""
+type SocialLoginPolicy {
+  google: Boolean!
+  facebook: Boolean!
 }
 
 type DirectMessagingPolicy {
@@ -4338,6 +4347,11 @@ type Mutation {
 
   """Verify email using current credentials and single-use mailbox proof."""
   confirmSignInEmailVerification(identifier: String!, password: String!, token: String!): Result
+
+  """
+  Confirm provider signup email ownership using its single-use mailbox proof.
+  """
+  confirmSocialEmailVerification(token: String!): Result
 
   """Confirm a single-use proof for the authenticated owner."""
   verifyEmail(token: String!): Result

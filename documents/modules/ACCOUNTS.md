@@ -35,6 +35,16 @@ Fuzcake account là danh tính đăng ký bằng email trong profile fuzcake; Cu
 
 Session dùng Django database backend và cookie HttpOnly, SameSite=Lax. `SESSION_COOKIE_SECURE=true` cho HTTPS; localhost HTTP dùng false. Đây là contract cookie session, không trả access/refresh JWT. Client gửi cookie cùng request. `logout` flush session phía server và cookie; gọi lại vẫn an toàn. `me` trả null nếu chưa đăng nhập, `loginMethods` cần session và liệt kê phương thức password theo contact có sẵn.
 
+## Đăng nhập Google và Facebook (backend)
+
+Backend hỗ trợ OAuth Authorization Code tại `POST /auth/social/google/start/` và `POST /auth/social/facebook/start/`; callback được đăng ký tương ứng tại `/auth/social/<provider>/callback/`. Start cần cookie session và CSRF như các POST khác, trả `authorizationUrl` để client điều hướng trình duyệt. Callback dùng state do Authlib quản lý, có hạn 10 phút, rồi tạo Django session; access token của provider không được trả cho client hoặc lưu lại.
+
+Start có thể nhận JSON `acceptTerms`, `acceptPrivacy`, `legalPublicationId` khi người dùng đang ở bước tạo tài khoản. Nếu provider identity đã liên kết thì consent không bắt buộc cho đăng nhập. Nếu identity mới mà không có consent hiện hành, backend không tạo user và chuyển về `/?social_auth=signup_required`; frontend cần đưa người dùng qua form đăng ký/đồng ý rồi khởi động OAuth lại. Khi có đủ consent, callback tạo `CUSTOMER`, username nội bộ ngẫu nhiên, mật khẩu unusable và `RegistrationAcceptance` cùng transaction. Subject của provider là định danh; email trùng không tự liên kết với account đã có. Tự liên kết provider vào tài khoản hiện hữu chưa được hỗ trợ; trước mắt cần dùng phương thức đăng nhập đã đăng ký.
+
+Google email chỉ được đánh dấu verified khi ID token hợp lệ có `email_verified=true`. Facebook Graph API trả email profile nhưng không có claim `email_verified`; trường `verified` của Meta là trạng thái xác minh tài khoản, không phải xác nhận mailbox. Vì vậy Facebook email khởi tạo ở trạng thái chưa xác minh. Nếu policy `email_verification_required=true`, backend gửi mã nội bộ và callback trả `/?social_auth=email_verification_required`; client xác nhận qua mutation `confirmSocialEmailVerification(token)` rồi người dùng đăng nhập social lại. Khi policy không bắt buộc, Facebook vẫn có thể tạo account và session nhưng email giữ trạng thái chưa xác minh. Phone-required hoặc phone-verification-required sẽ chặn đăng ký social vì provider không cung cấp số điện thoại đã xác minh.
+
+`publicConfig.socialLogin { google, facebook }` chỉ trả true khi feature flag bật và đủ credentials/callback hợp lệ; không trả bất kỳ secret nào. `loginMethods` trả thêm `GOOGLE`/`FACEBOOK` khi account đã liên kết. OAuth được bật độc lập bằng `POLICY_FEATURES_GOOGLE_LOGIN` và `POLICY_FEATURES_FACEBOOK_LOGIN`; mỗi provider cần `*_OAUTH_CLIENT_ID`, `*_OAUTH_CLIENT_SECRET` và callback URI khớp tuyệt đối cấu hình tại Google/Meta. Giữ feature flag tắt đến khi credentials và callback HTTPS (hoặc loopback HTTP local) đã cấu hình. `confirmSocialEmailVerification(token)` là mutation công khai chỉ chấp nhận mã hợp lệ thuộc account đã có social identity; mã dùng một lần, có hạn như proof email hiện hành, không tạo session tự động.
+
 ```graphql
 mutation Register($publication: UUID!) {
   register(username: "collector", displayName: "Card Collector",

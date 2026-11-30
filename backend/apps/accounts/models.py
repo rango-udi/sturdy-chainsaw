@@ -99,6 +99,22 @@ class User(AbstractUser):
             raise ValidationError(errors)
 
 
+class SocialIdentity(models.Model):
+    """Provider-scoped stable identity; email is never an identity key."""
+    class Provider(models.TextChoices):
+        GOOGLE = "GOOGLE", "Google"
+        FACEBOOK = "FACEBOOK", "Facebook"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="social_identities")
+    provider = models.CharField(max_length=16, choices=Provider.choices)
+    subject = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("provider", "subject"), name="social_identity_provider_subject_unique")]
+        indexes = [models.Index(fields=("user", "provider"), name="social_identity_user_provider")]
+
+
 class ContactToken(models.Model):
     """Single-use hashed proof, bound to a user, purpose and email snapshot."""
 
