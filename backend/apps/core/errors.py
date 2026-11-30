@@ -4,6 +4,10 @@ from enum import Enum
 
 
 class ErrorCode(str, Enum):
+    ORDER_SHOP_QUOTE_REQUIRED = 'ORDER_SHOP_QUOTE_REQUIRED'
+    ORDER_SHOP_QUOTE_CHANGED = 'ORDER_SHOP_QUOTE_CHANGED'
+    ORDER_SHOP_ALLOCATION_REQUIRED = 'ORDER_SHOP_ALLOCATION_REQUIRED'
+    ORDER_SHOP_ALLOCATION_INVALID = 'ORDER_SHOP_ALLOCATION_INVALID'
     ORDER_CONSENT_REQUIRED = 'ORDER_CONSENT_REQUIRED'
     ORDER_GOVERNANCE_STATE = 'ORDER_GOVERNANCE_STATE'
     ORDER_GOVERNANCE_LIMIT = 'ORDER_GOVERNANCE_LIMIT'
@@ -180,6 +184,10 @@ class WarningCode(str, Enum):
 
 
 MESSAGES = {
+    ErrorCode.ORDER_SHOP_QUOTE_REQUIRED: 'Review the per-shop allocation and explicitly accept its terms before placing this order.',
+    ErrorCode.ORDER_SHOP_QUOTE_CHANGED: 'The shop allocation or its terms changed. Reload the quote and review it again.',
+    ErrorCode.ORDER_SHOP_ALLOCATION_REQUIRED: 'Choose the specific shop allocation for this operation.',
+    ErrorCode.ORDER_SHOP_ALLOCATION_INVALID: 'The recorded shop allocations require review before money can move.',
     ErrorCode.GRADING_JOURNEY_STATE: 'The milestone is not available from the current card progress.',
     ErrorCode.GRADING_JOURNEY_SOURCE: 'The recorded source does not prove this grading milestone.',
     ErrorCode.GRADING_JOURNEY_LIMIT: 'This grading journey has reached its operational limit.',

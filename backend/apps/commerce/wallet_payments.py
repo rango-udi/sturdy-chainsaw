@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Single-shop order purchases with fuzcake test credits and conserved balances.
+"""Shop-allocated order purchases with fuzcake test credits and conserved balances.
 
 Reservations commit with the native-create intent. Uncertain native outcomes
 retain credit; only proven rejection/cancellation or eligible settlement removes
@@ -11,7 +11,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -91,10 +91,14 @@ def delivery_fact(row):
         release_at=first.recorded_at+timedelta(days=row.release_days))
 
 
-def blocked(order):
+def blocked(order,store_id=None):
     from apps.auctions.models import MarketplaceOrderBinding
     auction_dispute=MarketplaceOrderBinding.objects.filter(placement=order,active=True,offer__payment_disputed_at__isnull=False).exists()
-    return auction_dispute or governance.active_cases(order) or OrderCancellationRequest.objects.filter(placement=order,status__in=cancellations.ACTIVE).exists()
+    entitlement=order.seller_entitlements.filter(store_id=store_id).first() if store_id is not None else None
+    cases=governance.active_cases(order,entitlement.pk if entitlement else None)
+    requests=OrderCancellationRequest.objects.filter(placement=order,status__in=cancellations.ACTIVE)
+    if store_id is not None:requests=requests.filter(Q(requester_kind='CUSTOMER')|Q(entitlement__store_id=store_id))
+    return auction_dispute or cases or requests.exists()
 
 
 def project(row):
@@ -105,7 +109,7 @@ def project(row):
     return dict(platform_fee_collected=AuctionPlatformFee.objects.filter(payment=row).exists(),platform_fee=dict(amount=str(fee),currency=row.currency),seller_amount=dict(amount=str(row.amount-fee),currency=row.currency),id=row.pk,order_id=row.placement_id,store_name=row.store.name,
         amount=dict(amount=format(row.amount,'f'),currency=row.currency),status=row.status,revision=row.revision,
         release_days=row.release_days,release_at=fact['release_at'] if fact else None,
-        has_open_case=bool(blocked(row.placement)),release_review_required=row.release_review_required,terms=row.terms,source=METHOD,test_credit=True,
+        has_open_case=bool(blocked(row.placement,row.store_id)),release_review_required=row.release_review_required,terms=row.terms,source=METHOD,test_credit=True,
         native_payment_created=False,created_at=row.created_at,updated_at=row.updated_at,completed_at=row.completed_at,
         events=[dict(revision=e.revision,status=e.status,kind=e.kind,display_name=e.actor.display_name if e.actor_id else 'Platform settlement',created_at=e.created_at)
             for e in row.events.select_related('actor').order_by('revision')])
@@ -136,62 +140,91 @@ def append(row,user,ref,hashed,kind,buyer,seller=None):
 
 
 def reserve(request,placement,wallet_scope,wallet_terms_digest):
-    """Caller holds buyer and placement in the durable native-create intent."""
+    """Reserve the complete purchase once; append one conserved obligation per paid shop."""
+    from .multi_shop import validate_allocations
     user=actor(request);new_gate(request,placement.expected_total,placement.currency,wallet_terms_digest)
-    bindings={(line['store_id'],line['seller_id']) for line in placement.seller_snapshot}
-    if len(bindings)!=1:raise DomainError(ErrorCode.ORDER_PAYMENT_UNSUPPORTED,'paymentMethod')
-    store_id,seller_id=next(iter(bindings))
+    allocations=validate_allocations(placement)
+    if allocations:
+        pieces=[(row.store_id,row.seller_id,row.amount,row) for row in allocations if row.amount>0]
+    else:
+        bindings={(line['store_id'],line['seller_id']) for line in placement.seller_snapshot}
+        if len(bindings)!=1:raise DomainError(ErrorCode.ORDER_PAYMENT_UNSUPPORTED,'paymentMethod')
+        store_id,seller_id=next(iter(bindings));pieces=[(store_id,seller_id,placement.expected_total,None)]
     from apps.stores.models import Store
-    store=Store.objects.filter(pk=store_id,owner_id=seller_id,is_suspended=False).first()
-    seller=User.objects.filter(pk=seller_id,role__in=['SELLER','ADMIN']).first()
-    if store is None or seller is None or seller_id==user.pk or not LocalAwareBackend().user_can_authenticate(seller):
-        raise DomainError(ErrorCode.ORDER_PAYMENT_UNSUPPORTED,'paymentMethod')
+    receivers={};stores={}
+    for store_id,seller_id,amount,allocation in pieces:
+        store=Store.objects.filter(pk=store_id,owner_id=seller_id,is_suspended=False).first()
+        seller=User.objects.filter(pk=seller_id,role__in=['SELLER','ADMIN']).first()
+        if store is None or seller is None or seller_id==user.pk or not LocalAwareBackend().user_can_authenticate(seller):
+            raise DomainError(ErrorCode.ORDER_PAYMENT_UNSUPPORTED,'paymentMethod')
+        receiver=Wallet.objects.filter(user=seller).first()
+        if receiver is None or not Persona.objects.filter(user=seller).exists():raise DomainError(ErrorCode.ORDER_PAYMENT_UNSUPPORTED,'paymentMethod')
+        receivers[store_id]=receiver;stores[store_id]=store
     buyer=Wallet.objects.select_for_update().filter(user=user).first()
-    receiver=Wallet.objects.filter(user=seller).first()
     if buyer is not None:
         from apps.fuzcake.wallet import check_scope
         check_scope(buyer,wallet_scope)
-    if buyer is None or receiver is None or not Persona.objects.filter(user=seller).exists():raise DomainError(ErrorCode.ORDER_PAYMENT_UNSUPPORTED,'paymentMethod')
+    if buyer is None:raise DomainError(ErrorCode.ORDER_PAYMENT_UNSUPPORTED,'paymentMethod')
+    if sum(amount for _,_,amount,_ in pieces)!=placement.expected_total:raise DomainError(ErrorCode.ORDER_SHOP_ALLOCATION_INVALID)
     if buyer.balance-buyer.held_balance<placement.expected_total:
         available=buyer.balance-buyer.held_balance
-        raise DomainError(ErrorCode.WALLET_INSUFFICIENT_FUNDS,params=dict(currency='VND',
-            required=str(placement.expected_total),availableForPayment=str(available),shortfall=str(placement.expected_total-available)))
-    if Event.objects.filter(actor=user,client_reference=placement.client_reference).exists():raise DomainError(ErrorCode.CONFLICT,'clientReference')
+        raise DomainError(ErrorCode.WALLET_INSUFFICIENT_FUNDS,params=dict(currency='VND',required=str(placement.expected_total),
+            availableForPayment=str(available),shortfall=str(placement.expected_total-available)))
+    refs={store:uuid.uuid5(placement.client_reference,'shop:'+str(store)) if allocations else placement.client_reference for store,_,_,_ in pieces}
+    if Event.objects.filter(actor=user,client_reference__in=refs.values()).exists():raise DomainError(ErrorCode.CONFLICT,'clientReference')
     terms=placement.terms_snapshot['wallet']
     version,_=WalletPaymentTermsVersion.objects.get_or_create(version=terms['terms_version'],defaults={'digest':wallet_terms_digest,'terms':terms})
     if version.digest!=wallet_terms_digest or version.terms!=terms:
         raise DomainError(ErrorCode.CONFLICT,'termsVersion','Wallet checkout is temporarily unavailable while the platform updates its terms. Choose another payment method or contact support.')
     buyer.held_balance+=placement.expected_total;buyer.save(update_fields=['held_balance'])
-    row=Payment.objects.create(placement=placement,buyer_wallet=buyer,seller_wallet=receiver,store=store,
-        amount=placement.expected_total,release_days=config()['release_days'],terms=placement.terms_snapshot['wallet'])
-    append(row,user,placement.client_reference,placement.digest,'RESERVED',buyer)
+    for store_id,seller_id,amount,allocation in pieces:
+        row=Payment.objects.create(placement=placement,buyer_wallet=buyer,seller_wallet=receivers[store_id],store=stores[store_id],
+            allocation=allocation,amount=amount,release_days=config()['release_days'],terms=terms)
+        append(row,user,refs[store_id],placement.digest,'RESERVED',buyer)
 
 
 def native_created(order):
-    """No new debit: reconcile only the already-reserved, matching order."""
-    row=Payment.objects.select_for_update().filter(placement=order).first()
-    if row is None or row.status!='RESERVED' or order.state!='CREATED' or order.attention_reasons:return
+    """Prove all seller shares atomically; missing proof keeps every reservation intact."""
+    from .multi_shop import validate_allocations
+    allocations=validate_allocations(order)
+    rows=list(Payment.objects.select_for_update().filter(placement=order).select_related('seller_wallet').order_by('pk'))
+    if not rows or order.state!='CREATED' or order.attention_reasons or not any(row.status=='RESERVED' for row in rows):return
+    if allocations:
+        expected={(a.pk,a.store_id,a.seller_id,a.amount) for a in allocations if a.amount>0}
+        if {(r.allocation_id,r.store_id,r.seller_wallet.user_id,r.amount) for r in rows}!=expected:
+            raise DomainError(ErrorCode.ORDER_SHOP_ALLOCATION_INVALID)
+    elif len(rows)!=1:return
+    if sum(row.amount for row in rows)!=order.expected_total:raise DomainError(ErrorCode.ORDER_SHOP_ALLOCATION_INVALID)
     entitlements=list(order.seller_entitlements.all())
-    if len(entitlements)!=1:return
-    ent=entitlements[0]
-    if (ent.store_id,ent.seller_id)!=(row.store_id,row.seller_wallet.user_id):return
-    if (ent.line_snapshot is None or ent.line_snapshot_updated_at!=parse_datetime(order.snapshot['updated_at'])
+    if {(e.store_id,e.seller_id) for e in entitlements}!={(l['store_id'],l['seller_id']) for l in order.seller_snapshot}:return
+    if (any(e.line_snapshot is None or e.line_snapshot_updated_at!=parse_datetime(order.snapshot['updated_at']) for e in entitlements)
             or order.snapshot['is_paid'] or Decimal(order.snapshot['total_charged']['amount'])!=0
-            or Decimal(order.snapshot['total']['gross']['amount'])!=row.amount):return
-    row.status='HELD';row.revision+=1;row.save(update_fields=['status','revision','updated_at'])
-    buyer=Wallet.objects.get(pk=row.buyer_wallet_id)
-    append(row,None,uuid.uuid4(),digest(['NATIVE_CREATED',row.pk]),'CREATED',buyer)
+            or Decimal(order.snapshot['total']['gross']['amount'])!=order.expected_total):return
+    if allocations:
+        for allocation in allocations:
+            entitlement=next(e for e in entitlements if e.store_id==allocation.store_id)
+            observed=sum(Decimal(line['total_price']['gross']['amount']) for line in entitlement.line_snapshot)
+            if observed!=Decimal(allocation.snapshot['original_gross']):return
+    buyer=Wallet.objects.get(pk=rows[0].buyer_wallet_id)
+    for row in rows:
+        if not any((e.store_id,e.seller_id)==(row.store_id,row.seller_wallet.user_id) for e in entitlements):return
+    for row in rows:
+        if row.status!='RESERVED':continue
+        row.status='HELD';row.revision+=1;row.save(update_fields=['status','revision','updated_at'])
+        append(row,None,uuid.uuid4(),digest(['NATIVE_CREATED',row.pk]),'CREATED',buyer)
 
 
 def native_rejected(order):
-    """Caller holds buyer/order; only explicit classified rejection releases credit."""
-    row=Payment.objects.select_for_update().filter(placement=order,status='RESERVED').first()
-    if row is None:return
-    buyer=Wallet.objects.select_for_update().get(pk=row.buyer_wallet_id)
-    if buyer.held_balance<row.amount:raise DomainError(ErrorCode.WALLET_PAYMENT_REVIEW_REQUIRED)
-    buyer.held_balance-=row.amount;buyer.save(update_fields=['held_balance'])
-    row.status='VOIDED';row.revision+=1;row.completed_at=timezone.now();row.save(update_fields=['status','revision','completed_at','updated_at'])
-    append(row,None,uuid.uuid4(),digest(['NATIVE_REJECTED',row.pk]),'VOIDED',buyer)
+    """Only a known native rejection releases the sum of reserved shop obligations."""
+    rows=list(Payment.objects.select_for_update().filter(placement=order,status='RESERVED').order_by('pk'))
+    if not rows:return
+    buyer=Wallet.objects.select_for_update().get(pk=rows[0].buyer_wallet_id)
+    amount=sum(row.amount for row in rows)
+    if buyer.held_balance<amount:raise DomainError(ErrorCode.WALLET_PAYMENT_REVIEW_REQUIRED)
+    buyer.held_balance-=amount;buyer.save(update_fields=['held_balance'])
+    for row in rows:
+        row.status='VOIDED';row.revision+=1;row.completed_at=timezone.now();row.save(update_fields=['status','revision','completed_at','updated_at'])
+        append(row,None,uuid.uuid4(),digest(['NATIVE_REJECTED',row.pk]),'VOIDED',buyer)
 
 
 def read_native(row):
@@ -203,14 +236,22 @@ def read_native(row):
 
 def native_facts(order,row,native,allow_canceled_refund=False):
     id,snapshot=orders.native_order(native,order)
+    from .multi_shop import validate_allocations
+    allocations=validate_allocations(order)
+    from .multi_shop import validate_obligations
+    validate_obligations(order,allocations)
+    allocated=next((a for a in allocations if a.pk==row.allocation_id),None)
+    if allocations and (allocated is None or (allocated.store_id,allocated.seller_id,allocated.amount)!=(row.store_id,row.seller_wallet.user_id,row.amount)):
+        raise DomainError(ErrorCode.ORDER_SHOP_ALLOCATION_INVALID)
     from apps.auctions.checkout import refundable_reservation
-    recovery=allow_canceled_refund and snapshot['status']=='CANCELED' and refundable_reservation(order,row)
+    from .multi_shop import refundable
+    recovery=allow_canceled_refund and snapshot['status']=='CANCELED' and (refundable_reservation(order,row) or refundable(order,row))
     if (id!=order.native_order_id or order.payment_method!=METHOD or not recovery and (order.state!='CREATED' or order.attention_reasons)
-            or order.user_id!=row.buyer_wallet.user_id or order.expected_total!=row.amount or order.currency!='VND'):
+            or order.user_id!=row.buyer_wallet.user_id or not allocations and order.expected_total!=row.amount or order.currency!='VND'):
         raise DomainError(ErrorCode.WALLET_PAYMENT_REVIEW_REQUIRED)
     if order.snapshot and parse_datetime(snapshot['updated_at'])<parse_datetime(order.snapshot['updated_at']):raise DomainError(ErrorCode.CONFLICT,'order')
     if (snapshot['is_paid'] or snapshot['charge_status']!='NONE' or Decimal(snapshot['total_charged']['amount'])!=0
-            or not recovery and Decimal(snapshot['total']['gross']['amount'])!=row.amount or native.get('authorizeStatus')!='NONE'
+            or not recovery and Decimal(snapshot['total']['gross']['amount'])!=order.expected_total or native.get('authorizeStatus')!='NONE'
             or Decimal(orders.money(native.get('totalAuthorized'),'VND')['amount'])!=0
             or any(native.get(key)!=[] for key in ('transactions','payments','giftCards'))):
         raise DomainError(ErrorCode.WALLET_PAYMENT_REVIEW_REQUIRED)
@@ -227,20 +268,22 @@ def replay(user,ref,hashed,side):
         return owned(user,event.payment_id,side)
 
 
-def execute(request,id,expected_revision,client_reference,action,acknowledged,side='buyer'):
+def execute(request,id,expected_revision,client_reference,action,acknowledged,side='buyer',expected_shipment_revision=None):
     if action not in ('COMPLETE','RELEASE','REFUND'):raise DomainError(ErrorCode.VALIDATION_INVALID,'action')
     if acknowledged is not True:raise DomainError(ErrorCode.OPERATION_ACK_REQUIRED)
     if type(expected_revision) is not int or not 1<=expected_revision<=2147483646:raise DomainError(ErrorCode.VALIDATION_INVALID,'expectedRevision')
     user=actor(request,side,write=side=='admin');preview=owned(user,id,side)
-    ref=reference(client_reference);hashed=digest([preview.pk,expected_revision,action])
+    ref=reference(client_reference);values=[preview.pk,expected_revision,action]
+    if expected_shipment_revision is not None:values.append(expected_shipment_revision)
+    hashed=digest(values)
     old=replay(user,ref,hashed,side)
     if old:return project(old),False
     if side=='buyer' and action=='RELEASE':raise DomainError(ErrorCode.AUTH_FORBIDDEN)
     native=read_native(preview)
-    return commit(preview,native,request,side,action,expected_revision,ref,hashed)
+    return commit(preview,native,request,side,action,expected_revision,ref,hashed,expected_shipment_revision)
 
 
-def commit(preview,native,request,side,action,expected_revision,ref,hashed):
+def commit(preview,native,request,side,action,expected_revision,ref,hashed,expected_shipment_revision=None):
     with transaction.atomic():
         ids=[preview.buyer_wallet.user_id,preview.seller_wallet.user_id]
         if request is not None:ids.append(request.user.pk)
@@ -257,7 +300,8 @@ def commit(preview,native,request,side,action,expected_revision,ref,hashed):
         late_receipt=action=='COMPLETE' and row.status=='RELEASED'
         if request is None and row.release_review_required:raise DomainError(ErrorCode.WALLET_PAYMENT_REVIEW_REQUIRED)
         from apps.auctions.checkout import refundable_reservation
-        reserved_refund=action=='REFUND' and refundable_reservation(order,row)
+        from .multi_shop import refundable
+        reserved_refund=action=='REFUND' and (refundable_reservation(order,row) or refundable(order,row))
         if row.status!='HELD' and not late_receipt and not reserved_refund:raise DomainError(ErrorCode.WALLET_ORDER_STATE)
         snapshot=native_facts(order,row,native,allow_canceled_refund=reserved_refund)
         wallets={w.pk:w for w in Wallet.objects.select_for_update().filter(pk__in=[row.buyer_wallet_id,row.seller_wallet_id]).order_by('pk')}
@@ -275,19 +319,26 @@ def commit(preview,native,request,side,action,expected_revision,ref,hashed):
             row.status='REFUNDED';kind='REFUNDED'
         else:
             governance.verify_full_binding(order,native)
+            from .multi_shop import validate_native_shares
+            validate_native_shares(order,native)
             if not order.seller_entitlements.filter(store=row.store,seller_id=row.seller_wallet.user_id).exists():
                 raise DomainError(ErrorCode.WALLET_PAYMENT_REVIEW_REQUIRED)
-            if snapshot['status']=='CANCELED' or not late_receipt and blocked(order):raise DomainError(ErrorCode.SELLER_ORDER_HOLD)
+            if snapshot['status']=='CANCELED' or not late_receipt and blocked(order,row.store_id):raise DomainError(ErrorCode.SELLER_ORDER_HOLD)
             if not late_receipt and (not all(LocalAwareBackend().user_can_authenticate(users[id]) for id in ids[:2])
                     or users[seller.user_id].role not in ('SELLER','ADMIN') or row.store.owner_id!=seller.user_id or row.store.is_suspended):
                 raise DomainError(ErrorCode.WALLET_PAYMENT_REVIEW_REQUIRED)
             fact=delivery_fact(row)
             if fact is None:raise DomainError(ErrorCode.ORDER_RECEIPT_NOT_READY)
-            receipt=OrderReceiptConfirmation.objects.filter(placement=order,confirmed_by_id=buyer.user_id).first()
+            if expected_shipment_revision is not None and fact['revision']!=expected_shipment_revision:raise DomainError(ErrorCode.CONFLICT,'expectedShipmentRevision')
+            from .shop_receipts import receipt_for, record_locked
+            receipt=receipt_for(order,row.store_id,buyer.user_id)
             if action=='COMPLETE':
                 if user.pk!=buyer.user_id:raise DomainError(ErrorCode.AUTH_FORBIDDEN)
                 if late_receipt and receipt is not None:raise DomainError(ErrorCode.CONFLICT,'received','Receipt has already been confirmed for this order.')
-                if receipt is None:
+                if receipt is None and row.allocation_id is not None:
+                    entitlement=order.seller_entitlements.get(store=row.store,seller_id=seller.user_id)
+                    receipt=record_locked(user,entitlement,ref,fact['shipment_id'],fact['revision'])
+                elif receipt is None:
                     if OrderReceiptConfirmation.objects.filter(confirmed_by=user,client_reference=ref).exists():raise DomainError(ErrorCode.CONFLICT,'clientReference')
                     receipt=OrderReceiptConfirmation.objects.create(placement=order,confirmed_by=user,client_reference=ref,
                         delivery_revision=fact['revision'],delivery_digest=digest(['WALLET_RECEIPT',fact['shipment_id'],fact['revision']]),
@@ -335,8 +386,9 @@ def settle_due():
         try:
             preview=Payment.objects.select_related('placement','buyer_wallet','seller_wallet').get(pk=item.pk)
             fact=delivery_fact(preview)
-            if fact is None or blocked(preview.placement) or preview.release_review_required:continue
-            receipt=OrderReceiptConfirmation.objects.filter(placement=preview.placement,confirmed_by_id=preview.buyer_wallet.user_id).exists()
+            if fact is None or blocked(preview.placement,preview.store_id) or preview.release_review_required:continue
+            from .shop_receipts import receipt_for
+            receipt=receipt_for(preview.placement,preview.store_id,preview.buyer_wallet.user_id) is not None
             if not receipt and timezone.now()<fact['release_at']:continue
             ref=uuid.uuid4()
             _,changed=commit(preview,read_native(preview),None,'admin','RELEASE',preview.revision,ref,digest(['AUTO_RELEASE',preview.pk,preview.revision]))
@@ -347,7 +399,13 @@ def settle_due():
 
 def pause_for_complaint(order,user,complaint,case_kind="ORDER_COMPLAINT"):
     """Caller holds the order; closure alone must never restart automatic payout."""
-    row=Payment.objects.select_for_update().filter(placement=order,status__in=['RESERVED','HELD']).first()
+    rows=Payment.objects.select_for_update().filter(placement=order,status__in=['RESERVED','HELD'])
+    if case_kind=='ORDER_COMPLAINT':rows=rows.filter(store_id=complaint.entitlement.store_id)
+    for row in rows.order_by('pk'):
+        _pause_row(row,order,user,complaint,case_kind)
+
+
+def _pause_row(row,order,user,complaint,case_kind):
     if row is None:return
     buyer=Wallet.objects.select_for_update().get(pk=row.buyer_wallet_id)
     row.release_review_required=True;row.revision+=1

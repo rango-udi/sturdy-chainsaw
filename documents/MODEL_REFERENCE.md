@@ -1391,6 +1391,21 @@ Permissions: Django model permissions only; API scope still applies.
 - `fuz_delivery_event_revision`: `{'name': 'fuz_delivery_event_revision', 'fields': ('delivery', 'revision')}`
 - `fuz_delivery_event_valid`: `{'name': 'fuz_delivery_event_valid', 'condition': <Q: (AND: ('fee__gte', 0), ('kind__in', ['REQUESTED', 'CANCELED', 'DELIVERY_CHANGED', 'OBSERVATION', 'CORRECTION']), ('revision__gte', 1), ('status__in', ['REQUESTED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'EXCEPTION', 'DELIVERED', 'RETURNED', 'CANCELED']))>}`
 
+## commerce.MultiShopTermsVersion
+
+Freeze first-used allocation terms; changing a version in place is forbidden.
+
+| Attribute | Storage type | null / blank | Default | Limits / choices | Relation |
+|---|---|---|---|---|---|
+| `version` | `CharField` | False / False | `NOT_PROVIDED` | max_length=64 |  |
+| `digest` | `CharField` | False / False | `NOT_PROVIDED` | max_length=64 |  |
+| `terms` | `JSONField` | False / False | `NOT_PROVIDED` |  |  |
+| `created_at` | `DateTimeField` | False / True | `NOT_PROVIDED` |  |  |
+
+Permissions: Django model permissions only; API scope still applies.
+
+
+
 ## commerce.OrderCancellationEvent
 
 Transactional inquiry audit; private staff notes never enter requester projections.
@@ -1566,7 +1581,8 @@ Manual custody ledger. No PSP authorization, bank transfer or native paid mutati
 | Attribute | Storage type | null / blank | Default | Limits / choices | Relation |
 |---|---|---|---|---|---|
 | `id` | `BigAutoField` | False / True | `NOT_PROVIDED` |  |  |
-| `placement` | `OneToOneField` | False / False | `NOT_PROVIDED` |  | commerce.OrderPlacement |
+| `placement` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | commerce.OrderPlacement |
+| `allocation` | `OneToOneField` | True / False | `NOT_PROVIDED` |  | commerce.OrderShopAllocation |
 | `status` | `CharField` | False / False | `AWAITING_PAYMENT` | max_length=24 |  |
 | `revision` | `PositiveIntegerField` | False / False | `1` |  |  |
 | `amount` | `DecimalField` | False / False | `NOT_PROVIDED` | max_digits=24; decimal_places=6 |  |
@@ -1577,6 +1593,7 @@ Manual custody ledger. No PSP authorization, bank transfer or native paid mutati
 
 Permissions: manage_held_order_funds: Record verified platform-held transfers and authorized dispositions
 
+- `order_funds_legacy_unique`: `{'name': 'order_funds_legacy_unique', 'fields': ('placement',), 'condition': <Q: (AND: ('allocation__isnull', True))>}`
 - `order_funds_valid`: `{'name': 'order_funds_valid', 'condition': <Q: (AND: ('amount__gt', 0), ('revision__gt', 0), ('status__in', ['AWAITING_PAYMENT', 'HELD', 'RELEASE_READY', 'REFUND_READY', 'PAID_OUT', 'REFUNDED']))>}`
 
 ## commerce.OrderGovernanceEvent
@@ -1589,6 +1606,7 @@ Atomic, ordered audit and retry keys; evidence is available only to authorized s
 | `placement` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | commerce.OrderPlacement |
 | `actor` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | accounts.User |
 | `complaint` | `ForeignKey` | True / False | `NOT_PROVIDED` |  | commerce.OrderComplaint |
+| `funds` | `ForeignKey` | True / False | `NOT_PROVIDED` |  | commerce.OrderFunds |
 | `client_reference` | `UUIDField` | False / False | `NOT_PROVIDED` | max_length=32 |  |
 | `digest` | `CharField` | False / False | `NOT_PROVIDED` | max_length=64 |  |
 | `kind` | `CharField` | False / False | `NOT_PROVIDED` | max_length=40 |  |
@@ -1677,6 +1695,48 @@ Permissions: Django model permissions only; API scope still applies.
 
 - `order_seller_entitlement_unique`: `{'name': 'order_seller_entitlement_unique', 'fields': ('placement', 'store')}`
 - `order_delivery_revision_valid`: `{'name': 'order_delivery_revision_valid', 'condition': <Q: (OR: (AND: ('delivery_override__isnull', True), ('delivery_revision', 0)), (AND: ('delivery_override__isnull', False), ('delivery_revision__gt', 0)))>}`
+
+## commerce.OrderShopAllocation
+
+Immutable accepted native-price share; not an independent native order or charge.
+
+| Attribute | Storage type | null / blank | Default | Limits / choices | Relation |
+|---|---|---|---|---|---|
+| `id` | `BigAutoField` | False / True | `NOT_PROVIDED` |  |  |
+| `placement` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | commerce.OrderPlacement |
+| `store` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | stores.Store |
+| `seller` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | accounts.User |
+| `store_name` | `CharField` | False / False | `NOT_PROVIDED` | max_length=150 |  |
+| `amount` | `DecimalField` | False / False | `NOT_PROVIDED` | max_digits=24; decimal_places=6 |  |
+| `currency` | `CharField` | False / False | `NOT_PROVIDED` | max_length=3 |  |
+| `snapshot` | `JSONField` | False / False | `NOT_PROVIDED` |  |  |
+| `created_at` | `DateTimeField` | False / True | `NOT_PROVIDED` |  |  |
+
+Permissions: Django model permissions only; API scope still applies.
+
+- `order_shop_allocation_unique`: `{'name': 'order_shop_allocation_unique', 'fields': ('placement', 'store')}`
+- `order_shop_amount_nonnegative`: `{'name': 'order_shop_amount_nonnegative', 'condition': <Q: (AND: ('amount__gte', 0))>}`
+
+## commerce.OrderShopReceipt
+
+An explicit buyer assertion for one historical seller slice, never all shops.
+
+| Attribute | Storage type | null / blank | Default | Limits / choices | Relation |
+|---|---|---|---|---|---|
+| `id` | `BigAutoField` | False / True | `NOT_PROVIDED` |  |  |
+| `entitlement` | `OneToOneField` | False / False | `NOT_PROVIDED` |  | commerce.OrderSellerEntitlement |
+| `confirmed_by` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | accounts.User |
+| `client_reference` | `UUIDField` | False / False | `NOT_PROVIDED` | max_length=32 |  |
+| `digest` | `CharField` | False / False | `NOT_PROVIDED` | max_length=64 |  |
+| `shipment` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | commerce.DemoShipment |
+| `shipment_revision` | `PositiveIntegerField` | False / False | `NOT_PROVIDED` |  |  |
+| `confirmed_at` | `DateTimeField` | False / True | `NOT_PROVIDED` |  |  |
+| `review_window_days` | `PositiveIntegerField` | False / False | `default_review_window_days` |  |  |
+
+Permissions: Django model permissions only; API scope still applies.
+
+- `shop_receipt_actor_nonce`: `{'name': 'shop_receipt_actor_nonce', 'fields': ('confirmed_by', 'client_reference')}`
+- `shop_receipt_revision_positive`: `{'name': 'shop_receipt_revision_positive', 'condition': <Q: (AND: ('shipment_revision__gte', 1))>}`
 
 ## commerce.SandboxPayment
 
@@ -1805,7 +1865,8 @@ Order-bound fuzcake credit reservation, never a bank or native charge.
 | Attribute | Storage type | null / blank | Default | Limits / choices | Relation |
 |---|---|---|---|---|---|
 | `id` | `BigAutoField` | False / True | `NOT_PROVIDED` |  |  |
-| `placement` | `OneToOneField` | False / False | `NOT_PROVIDED` |  | commerce.OrderPlacement |
+| `placement` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | commerce.OrderPlacement |
+| `allocation` | `OneToOneField` | True / False | `NOT_PROVIDED` |  | commerce.OrderShopAllocation |
 | `buyer_wallet` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | fuzcake.Wallet |
 | `seller_wallet` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | fuzcake.Wallet |
 | `store` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | stores.Store |
@@ -1824,6 +1885,7 @@ Order-bound fuzcake credit reservation, never a bank or native charge.
 
 Permissions: view_wallet_payments: View fuzcake credit payment records; manage_wallet_payments: Settle or refund eligible fuzcake credit orders
 
+- `wallet_order_store_unique`: `{'name': 'wallet_order_store_unique', 'fields': ('placement', 'store')}`
 - `wallet_order_amount_valid`: `{'name': 'wallet_order_amount_valid', 'condition': <Q: (AND: ('amount__gt', 0), ('currency', 'VND'), ('release_days__gte', 1), ('release_days__lte', 30), ('revision__gte', 1), (NOT (AND: ('buyer_wallet', F(seller_wallet)))))>}`
 - `wallet_order_result_valid`: `{'name': 'wallet_order_result_valid', 'condition': <Q: (OR: (AND: ('completed_at__isnull', True), ('credit_entry__isnull', True), ('debit_entry__isnull', True), ('status__in', ['RESERVED', 'HELD'])), (AND: ('completed_at__isnull', False), ('credit_entry__isnull', True), ('debit_entry__isnull', True), ('status__in', ['VOIDED', 'REFUNDED'])), (AND: ('completed_at__isnull', False), ('credit_entry__isnull', False), ('debit_entry__isnull', False), ('status', 'RELEASED')))>}`
 
@@ -2209,7 +2271,8 @@ Immutable rating of one product in one receipt-confirmed purchase.
 |---|---|---|---|---|---|
 | `id` | `BigAutoField` | False / True | `NOT_PROVIDED` |  |  |
 | `placement` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | commerce.OrderPlacement |
-| `receipt` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | commerce.OrderReceiptConfirmation |
+| `receipt` | `ForeignKey` | True / False | `NOT_PROVIDED` |  | commerce.OrderReceiptConfirmation |
+| `shop_receipt` | `ForeignKey` | True / False | `NOT_PROVIDED` |  | commerce.OrderShopReceipt |
 | `author` | `ForeignKey` | False / False | `NOT_PROVIDED` |  | accounts.User |
 | `product_id` | `CharField` | False / False | `NOT_PROVIDED` | max_length=255 |  |
 | `entitlement` | `ForeignKey` | True / False | `NOT_PROVIDED` |  | commerce.OrderSellerEntitlement |
@@ -2223,6 +2286,7 @@ Immutable rating of one product in one receipt-confirmed purchase.
 
 Permissions: view_product_reviews: View product review moderation queues and audit; moderate_product_reviews: Hide or restore product reviews and seller responses
 
+- `product_review_receipt_source`: `{'name': 'product_review_receipt_source', 'condition': <Q: (OR: (AND: ('receipt__isnull', False), ('shop_receipt__isnull', True)), (AND: ('receipt__isnull', True), ('shop_receipt__isnull', False)))>}`
 - `product_review_revision_valid`: `{'name': 'product_review_revision_valid', 'condition': <Q: (AND: ('revision__gte', 1))>}`
 - `purchase_product_review_once`: `{'name': 'purchase_product_review_once', 'fields': ('placement', 'product_id')}`
 - `purchase_product_review_nonce`: `{'name': 'purchase_product_review_nonce', 'fields': ('author', 'client_reference')}`

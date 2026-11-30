@@ -4,8 +4,11 @@
 import { graphql } from '../client.js';
 
 export const document = /* GraphQL */ `
-query AdminHeldOrderFunds($orderId: ID!) {
-  adminHeldOrderFunds(orderId: $orderId) {
+query AdminHeldOrderFunds($orderId: ID!, $allocationId: ID) {
+  adminHeldOrderFunds(orderId: $orderId, allocationId: $allocationId) {
+    id
+    allocationId
+    storeId
     orderId
     status
     revision
@@ -34,6 +37,17 @@ const metadata = {
       "name": "orderId",
       "type": "ID!",
       "required": true,
+      "default": null,
+      "hasDefault": false,
+      "description": "",
+      "scalar": "ID",
+      "json": false,
+      "options": []
+    },
+    {
+      "name": "allocationId",
+      "type": "ID",
+      "required": false,
       "default": null,
       "hasDefault": false,
       "description": "",

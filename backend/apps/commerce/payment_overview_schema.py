@@ -52,6 +52,7 @@ class SandboxPaymentSource(PaymentSource):
 
 
 class OwnerPaymentOverview(graphene.ObjectType):
+    wallet_allocations=graphene.List(graphene.NonNull(WalletOrderPaymentView))
     wallet_credit=graphene.Field(WalletOrderPaymentView)
     order_id=graphene.ID(required=True)
     placement_state=graphene.String(required=True)

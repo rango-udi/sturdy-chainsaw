@@ -152,6 +152,8 @@ def refresh(request,id,mode='DEMO'):
         order=OrderPlacement.objects.select_for_update().get(pk=preview.placement_id)
         _,entitlement=bound(request,id)
         entitlement.placement=order
+        from .multi_shop import validate_native_shares
+        validate_native_shares(order,native)
         snapshot=slice_snapshot(native,order,entitlement)
         cancellations.cache_native(order,native)
         work=SellerOrderWork.objects.select_for_update().filter(entitlement=entitlement).first()

@@ -10,6 +10,8 @@ query MyProductReviewEligibility($orderId: ID!) {
       productId
       productName
       reviewed
+      deadline
+      expired
     }
     deadline
     expired

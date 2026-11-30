@@ -4,6 +4,8 @@
 
 Module commerce bổ sung bước chuẩn bị checkout sau [SHOPPING_CART](SHOPPING_CART.md): email nhận thông tin, địa chỉ nhận hàng/hóa đơn và lựa chọn giao hàng. Saleor giữ giá, thuế, khả dụng và địa chỉ checkout. API này **không tạo đơn, không charge/thanh toán, không xác nhận COD hoặc giữ hàng bằng cơ chế local**. detailsComplete chỉ là trạng thái hoàn thiện thông tin theo snapshot, không phải quyền hoàn tất đơn.
 
+Mua nhiều shop dùng [MULTI_SHOP_PURCHASES](MULTI_SHOP_PURCHASES.md): báo giá được đồng ý, khoản thanh toán và receipt theo từng shop; một shop giao xong không xác nhận thay toàn đơn.
+
 ## Khởi tạo và điều kiện
 
 Giữ env/data hiện có, cập nhật source rồi chạy `devctl init` và `devctl up`. init thêm khóa policy thiếu, không xoay credential. Không có migration/model checkout mới: tái sử dụng CartLink riêng của tài khoản và Address trong sổ địa chỉ. Không nhận checkoutId, token, userId, channel hoặc native address ID từ client.

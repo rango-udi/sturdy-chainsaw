@@ -178,15 +178,15 @@ type Query {
   myOrderCodNativePosting(orderId: ID!): CodPosting
   adminOrderCodNativePosting(orderId: ID!): AdminCodPosting
   myOrderParticipants(orderId: ID!): [OrderParticipant!]!
-  myHeldOrderFundsHistory(orderId: ID!, beforeId: ID): [GovernanceEvent!]!
-  adminHeldOrderFundsHistory(orderId: ID!, beforeId: ID): [GovernanceEvent!]!
+  myHeldOrderFundsHistory(orderId: ID!, allocationId: ID, beforeId: ID): [GovernanceEvent!]!
+  adminHeldOrderFundsHistory(orderId: ID!, allocationId: ID, beforeId: ID): [GovernanceEvent!]!
   orderComplaintMessages(id: ID!, beforeId: ID): [GovernanceEvent!]!
   orderGovernancePolicy: GovernancePolicy!
   myOrderCancellationAgreements(orderId: ID!, beforeId: ID): [CancellationAgreement!]!
   myOrderComplaints(orderId: ID!, beforeId: ID): [Complaint!]!
   adminOrderComplaints(orderId: ID!, beforeId: ID): [Complaint!]!
-  myHeldOrderFunds(orderId: ID!): HeldOrderFunds
-  adminHeldOrderFunds(orderId: ID!): HeldOrderFunds
+  myHeldOrderFunds(orderId: ID!, allocationId: ID): HeldOrderFunds
+  adminHeldOrderFunds(orderId: ID!, allocationId: ID): HeldOrderFunds
   marketplaceAuctions(mine: Boolean = false, before: UUID): GenericScalar!
   marketplaceAuction(id: UUID!): GenericScalar!
   marketplaceOfferReview(offerId: UUID!, beforeEvidence: ID, first: Int): GenericScalar!
@@ -248,6 +248,13 @@ type Query {
   adminGradeSubmitHistory(submissionId: ID!, first: Int, beforeId: ID): AdminGradeSubmitHistory!
   adminGradeSubmitPreview(scopeKind: String!, scopeId: ID!, milestone: String!, kind: String = "MILESTONE", cardReferences: [String!]): GradeSubmitPreview!
   adminGradeSubmitOwnerOffer(submissionId: ID!, kind: String!): GenericScalar!
+  multiShopPolicy: MultiShopPolicy!
+  myMultiShopQuote(paymentMethod: String = "COD"): MultiShopQuote!
+  myOrderShopPurchases(orderId: ID!): [OrderShopPurchase!]!
+  adminOrderShopPurchases(orderId: ID!): [OrderShopPurchase!]!
+  myOrderShopReceipt(entitlementId: ID!): ShopReceipt!
+  myHeldOrderFundAllocations(orderId: ID!): [HeldOrderFunds!]!
+  adminHeldOrderFundAllocations(orderId: ID!): [HeldOrderFunds!]!
   serviceVersion: String!
   publicConfig: PublicConfig!
 }
@@ -2982,6 +2989,7 @@ type AdminCodCashPage {
 }
 
 type OwnerPaymentOverview {
+  walletAllocations: [WalletOrderPaymentView!]
   walletCredit: WalletOrderPaymentView
   orderId: ID!
   placementState: String!
@@ -3161,6 +3169,9 @@ type Complaint {
 }
 
 type HeldOrderFunds {
+  id: ID
+  allocationId: ID
+  storeId: ID
   orderId: ID!
   status: String!
   revision: Int!
@@ -3526,6 +3537,8 @@ type ReviewableProduct {
   productId: ID!
   productName: String!
   reviewed: Boolean!
+  deadline: DateTime
+  expired: Boolean
 }
 
 type MyProductReviewPage {
@@ -3769,6 +3782,72 @@ type GradeSubmitAffected {
   submissionRevision: Int!
   journeyRevision: Int!
   cardReferences: [String!]!
+}
+
+type MultiShopPolicy {
+  enabled: Boolean!
+  maxShops: Int!
+  quoteMinutes: Int!
+  termsVersion: String!
+  instructions: String!
+  currencies: [String!]!
+  allocationMethod: String!
+}
+
+type MultiShopQuote {
+  paymentMethod: String!
+  expectedUpdatedAt: DateTime!
+  currency: String!
+  total: Money!
+  termsVersion: String!
+  instructions: String!
+  allocationMethod: String!
+  quoteDigest: String!
+  expiresAt: DateTime!
+  shops: [ShopQuotePart!]!
+}
+
+type ShopQuotePart {
+  storeId: ID!
+  storeName: String!
+  quantity: Int!
+  amount: Money!
+  merchandise: Money!
+  originalGross: Money!
+  adjustment: Money!
+  nativeShipping: Money!
+  deliveryName: String!
+  feePayer: String!
+}
+
+type OrderShopPurchase {
+  orderId: ID!
+  allocationId: ID
+  entitlementId: ID
+  storeId: ID!
+  storeName: String!
+  currency: String!
+  amount: Money
+  allocationSource: String!
+  paymentMethod: String!
+  placementState: String!
+  preparationStatus: String
+  deliveryStatus: String
+  shipmentRevision: Int
+  receipt: ShopReceipt
+  walletPayment: WalletOrderPaymentView
+  heldFunds: HeldOrderFunds
+}
+
+type ShopReceipt {
+  orderId: ID!
+  entitlementId: ID!
+  storeId: ID!
+  confirmed: Boolean!
+  confirmedAt: DateTime
+  shipmentRevision: Int
+  reviewWindowDays: Int
+  source: String!
 }
 
 type PublicConfig {
@@ -4393,7 +4472,7 @@ type Mutation {
   reviewGradingCase(expectedRevision: Int!, id: ID!, internalNote: String = "", message: String!, nextUpdateAt: DateTime, reason: String!, status: String!): AdminGradingCaseResult
   withdrawMyGradingCase(expectedRevision: Int!, id: ID!, message: String = ""): GradingCaseResult
   addMyGradingCaseMessage(expectedRevision: Int!, id: ID!, message: String!): GradingCaseResult
-  placeMyCodOrder(acceptedTerms: Boolean!, clientReference: UUID!, currency: String!, expectedTotal: Decimal!, expectedUpdatedAt: DateTime!, termsVersion: String!): PlaceOrderResult
+  placeMyCodOrder(acceptedTerms: Boolean!, clientReference: UUID!, currency: String!, expectedTotal: Decimal!, expectedUpdatedAt: DateTime!, multiShopAccepted: Boolean, multiShopDigest: String, termsVersion: String!): PlaceOrderResult
   reconcileMyOrderPlacement(clientReference: UUID!): PlaceOrderResult
   refreshMyOrder(id: ID!): RefreshMyOrder
   refreshMyOrderDelivery(id: ID!): RefreshMyOrderDelivery
@@ -4489,8 +4568,8 @@ type Mutation {
   decideMyOrderCancellation(accepted: Boolean!, clientReference: UUID!, expectedRevision: Int!, id: ID!): DecideCancellation
   openMyOrderComplaint(category: String!, clientReference: UUID!, details: String!, entitlementId: ID!, shareWithCounterparty: Boolean!): OpenComplaint
   closeOrderComplaint(clientReference: UUID!, expectedRevision: Int!, id: ID!, message: String!, withdraw: Boolean = false): CloseComplaint
-  actOnHeldOrderFunds(action: String!, amount: Decimal, clientReference: UUID!, currency: String, evidenceReference: UUID, expectedRevision: Int!, operationsConfirmed: Boolean!, orderId: ID!): ActOnHeldFunds
-  placeMyHeldTransferOrder(acceptedTerms: Boolean!, clientReference: UUID!, currency: String!, expectedTotal: Decimal!, expectedUpdatedAt: DateTime!, termsVersion: String!): PlaceOrderResult
+  actOnHeldOrderFunds(action: String!, allocationId: ID, amount: Decimal, clientReference: UUID!, currency: String, evidenceReference: UUID, expectedRevision: Int!, operationsConfirmed: Boolean!, orderId: ID!): ActOnHeldFunds
+  placeMyHeldTransferOrder(acceptedTerms: Boolean!, clientReference: UUID!, currency: String!, expectedTotal: Decimal!, expectedUpdatedAt: DateTime!, multiShopAccepted: Boolean, multiShopDigest: String, termsVersion: String!): PlaceOrderResult
   releaseReviewedMarketplaceOffer(clientReference: UUID!, expectedRevision: Int!, id: UUID!, offerId: UUID!, reason: String!): MarketplaceAuctionResult
   createMarketplaceAuction(clientReference: UUID!, input: MarketplaceAuctionInput!, productId: UUID!, simulationAccepted: Boolean!): MarketplaceAuctionResult
   actOnMarketplaceAuction(action: MarketplaceAuctionAction!, clientReference: UUID!, expectedRevision: Int!, guaranteeAccepted: Boolean = false, id: UUID!, offerId: UUID, reason: String = "", simulationAccepted: Boolean!, termsAccepted: Boolean = false, termsDigest: String, value: String): MarketplaceAuctionResult
@@ -4518,7 +4597,7 @@ type Mutation {
   createMyProductReview(body: String = "", clientReference: UUID!, orderId: ID!, product: ID!, stars: Int!): MyProductReviewResult
   respondMyProductReview(body: String!, clientReference: UUID!, expectedRevision: Int!, id: ID!): ProductReviewResult
   moderateProductReview(clientReference: UUID!, expectedRevision: Int!, hidden: Boolean!, id: ID!, reason: String, target: String!): ProductReviewResult
-  placeMyWalletOrder(acceptedTerms: Boolean!, auctionOfferId: UUID, clientReference: UUID!, currency: String!, expectedTotal: Decimal!, expectedUpdatedAt: DateTime!, termsVersion: String!, walletScope: String!, walletTermsDigest: String!): PlaceOrderResult
+  placeMyWalletOrder(acceptedTerms: Boolean!, auctionOfferId: UUID, clientReference: UUID!, currency: String!, expectedTotal: Decimal!, expectedUpdatedAt: DateTime!, multiShopAccepted: Boolean, multiShopDigest: String, termsVersion: String!, walletScope: String!, walletTermsDigest: String!): PlaceOrderResult
   completeMyWalletOrder(clientReference: UUID!, expectedRevision: Int!, id: ID!, received: Boolean!): WalletPaymentResult
   refundMyCanceledWalletOrder(clientReference: UUID!, confirmed: Boolean!, expectedRevision: Int!, id: ID!): WalletPaymentResult
   settleAdminWalletOrder(action: String!, clientReference: UUID!, expectedRevision: Int!, id: ID!, operationsConfirmed: Boolean!): WalletPaymentResult
@@ -4531,6 +4610,7 @@ type Mutation {
   recordAdminGradeSubmitMilestone(cardReferences: [String!], clientReference: UUID!, evidenceReference: UUID!, internalNote: String = "", kind: String = "MILESTONE", milestone: String!, occurredAt: DateTime!, operationsConfirmed: Boolean!, previewDigest: String!, publicMessage: String!, reason: String = "", scopeId: ID!, scopeKind: String!): GradeSubmitOperation
   observeAdminGradeSubmitPublication(clientReference: UUID!, expectedProductRevision: Int!, listingId: UUID!, operationsConfirmed: Boolean!): GradeSubmitOperation
   executeAdminGradeSubmitOwnerAction(arguments: GenericScalar!, clientReference: UUID!, operation: String!, operationsConfirmed: Boolean!, submissionId: ID!): GradeSubmitOperation
+  confirmMyOrderShopReceipt(clientReference: UUID!, entitlementId: ID!, expectedShipmentRevision: Int!, received: Boolean!): ConfirmOrderShopReceipt
 }
 
 """An explicit desired-state save or sync result with safe errors."""
@@ -5297,5 +5377,12 @@ type GradeSubmitOperation {
   recorded: Boolean!
   commandId: ID
   affected: [ID!]
+  errors: [IssueType!]!
+}
+
+type ConfirmOrderShopReceipt {
+  ok: Boolean!
+  recorded: Boolean!
+  receipt: ShopReceipt
   errors: [IssueType!]!
 }

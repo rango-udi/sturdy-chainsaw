@@ -1630,6 +1630,27 @@
     ]
   },
   {
+    "name": "adminHeldOrderFundAllocations",
+    "operationName": "AdminHeldOrderFundAllocations",
+    "kind": "query",
+    "group": "Cart & checkout",
+    "module": "apps.commerce.multi_shop_schema",
+    "description": "",
+    "args": [
+      {
+        "name": "orderId",
+        "type": "ID!",
+        "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "ID",
+        "json": false,
+        "options": []
+      }
+    ]
+  },
+  {
     "name": "adminHeldOrderFunds",
     "operationName": "AdminHeldOrderFunds",
     "kind": "query",
@@ -1641,6 +1662,17 @@
         "name": "orderId",
         "type": "ID!",
         "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "ID",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "allocationId",
+        "type": "ID",
+        "required": false,
         "default": null,
         "hasDefault": false,
         "description": "",
@@ -1662,6 +1694,17 @@
         "name": "orderId",
         "type": "ID!",
         "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "ID",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "allocationId",
+        "type": "ID",
+        "required": false,
         "default": null,
         "hasDefault": false,
         "description": "",
@@ -1965,6 +2008,27 @@
         "hasDefault": false,
         "description": "",
         "scalar": "Date",
+        "json": false,
+        "options": []
+      }
+    ]
+  },
+  {
+    "name": "adminOrderShopPurchases",
+    "operationName": "AdminOrderShopPurchases",
+    "kind": "query",
+    "group": "Cart & checkout",
+    "module": "apps.commerce.multi_shop_schema",
+    "description": "",
+    "args": [
+      {
+        "name": "orderId",
+        "type": "ID!",
+        "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "ID",
         "json": false,
         "options": []
       }
@@ -3826,6 +3890,15 @@
     "args": []
   },
   {
+    "name": "multiShopPolicy",
+    "operationName": "MultiShopPolicy",
+    "kind": "query",
+    "group": "Cart & checkout",
+    "module": "apps.commerce.multi_shop_schema",
+    "description": "",
+    "args": []
+  },
+  {
     "name": "myActivityAccess",
     "operationName": "MyActivityAccess",
     "kind": "query",
@@ -5421,6 +5494,27 @@
     ]
   },
   {
+    "name": "myHeldOrderFundAllocations",
+    "operationName": "MyHeldOrderFundAllocations",
+    "kind": "query",
+    "group": "Cart & checkout",
+    "module": "apps.commerce.multi_shop_schema",
+    "description": "",
+    "args": [
+      {
+        "name": "orderId",
+        "type": "ID!",
+        "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "ID",
+        "json": false,
+        "options": []
+      }
+    ]
+  },
+  {
     "name": "myHeldOrderFunds",
     "operationName": "MyHeldOrderFunds",
     "kind": "query",
@@ -5432,6 +5526,17 @@
         "name": "orderId",
         "type": "ID!",
         "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "ID",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "allocationId",
+        "type": "ID",
+        "required": false,
         "default": null,
         "hasDefault": false,
         "description": "",
@@ -5453,6 +5558,17 @@
         "name": "orderId",
         "type": "ID!",
         "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "ID",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "allocationId",
+        "type": "ID",
+        "required": false,
         "default": null,
         "hasDefault": false,
         "description": "",
@@ -5587,6 +5703,27 @@
     "module": "apps.conversations.direct_schema",
     "description": "",
     "args": []
+  },
+  {
+    "name": "myMultiShopQuote",
+    "operationName": "MyMultiShopQuote",
+    "kind": "query",
+    "group": "Cart & checkout",
+    "module": "apps.commerce.multi_shop_schema",
+    "description": "",
+    "args": [
+      {
+        "name": "paymentMethod",
+        "type": "String",
+        "required": false,
+        "default": "COD",
+        "hasDefault": true,
+        "description": "",
+        "scalar": "String",
+        "json": false,
+        "options": []
+      }
+    ]
   },
   {
     "name": "myNotificationSubscriptions",
@@ -6106,6 +6243,48 @@
     "args": [
       {
         "name": "orderId",
+        "type": "ID!",
+        "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "ID",
+        "json": false,
+        "options": []
+      }
+    ]
+  },
+  {
+    "name": "myOrderShopPurchases",
+    "operationName": "MyOrderShopPurchases",
+    "kind": "query",
+    "group": "Cart & checkout",
+    "module": "apps.commerce.multi_shop_schema",
+    "description": "",
+    "args": [
+      {
+        "name": "orderId",
+        "type": "ID!",
+        "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "ID",
+        "json": false,
+        "options": []
+      }
+    ]
+  },
+  {
+    "name": "myOrderShopReceipt",
+    "operationName": "MyOrderShopReceipt",
+    "kind": "query",
+    "group": "Cart & checkout",
+    "module": "apps.commerce.multi_shop_schema",
+    "description": "",
+    "args": [
+      {
+        "name": "entitlementId",
         "type": "ID!",
         "required": true,
         "default": null,
@@ -8166,6 +8345,17 @@
         "hasDefault": false,
         "description": "",
         "scalar": "String",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "allocationId",
+        "type": "ID",
+        "required": false,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "ID",
         "json": false,
         "options": []
       },
@@ -11370,6 +11560,60 @@
     ]
   },
   {
+    "name": "confirmMyOrderShopReceipt",
+    "operationName": "ConfirmMyOrderShopReceipt",
+    "kind": "mutation",
+    "group": "Cart & checkout",
+    "module": "apps.commerce.multi_shop_schema",
+    "description": "",
+    "args": [
+      {
+        "name": "clientReference",
+        "type": "UUID!",
+        "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "UUID",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "entitlementId",
+        "type": "ID!",
+        "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "ID",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "expectedShipmentRevision",
+        "type": "Int!",
+        "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "Int",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "received",
+        "type": "Boolean!",
+        "required": true,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "Boolean",
+        "json": false,
+        "options": []
+      }
+    ]
+  },
+  {
     "name": "confirmSignInEmailVerification",
     "operationName": "ConfirmSignInEmailVerification",
     "kind": "mutation",
@@ -13658,6 +13902,28 @@
         "options": []
       },
       {
+        "name": "multiShopAccepted",
+        "type": "Boolean",
+        "required": false,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "Boolean",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "multiShopDigest",
+        "type": "String",
+        "required": false,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "String",
+        "json": false,
+        "options": []
+      },
+      {
         "name": "termsVersion",
         "type": "String!",
         "required": true,
@@ -13730,6 +13996,28 @@
         "hasDefault": false,
         "description": "",
         "scalar": "DateTime",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "multiShopAccepted",
+        "type": "Boolean",
+        "required": false,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "Boolean",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "multiShopDigest",
+        "type": "String",
+        "required": false,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "String",
         "json": false,
         "options": []
       },
@@ -13882,6 +14170,28 @@
         "hasDefault": false,
         "description": "",
         "scalar": "DateTime",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "multiShopAccepted",
+        "type": "Boolean",
+        "required": false,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "Boolean",
+        "json": false,
+        "options": []
+      },
+      {
+        "name": "multiShopDigest",
+        "type": "String",
+        "required": false,
+        "default": null,
+        "hasDefault": false,
+        "description": "",
+        "scalar": "String",
         "json": false,
         "options": []
       },

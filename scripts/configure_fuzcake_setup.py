@@ -16,6 +16,29 @@ def configure_fuzcake(root):
     current = read_env(path)
     lines = path.read_text().splitlines()
     values = workflow_updates(current)
+    for suffix in ('ENABLED',):
+        key='POLICY_MULTI_SHOP_'+suffix
+        if key in source:
+            value=literal_value(source[key]).lower()
+            if value not in ('true','false'):raise ValueError(f'{key} must be true or false.')
+            values[key]=value
+    for suffix,minimum,maximum in (('MAX_SHOPS',2,100),('QUOTE_MINUTES',1,60)):
+        key='POLICY_MULTI_SHOP_'+suffix
+        if key in source:
+            try:value=int(literal_value(source[key]))
+            except ValueError:raise ValueError(f'{key} must be an integer.') from None
+            if not minimum<=value<=maximum:raise ValueError(f'{key} must be between {minimum} and {maximum}.')
+            values[key]=str(value)
+    for suffix in ('TERMS_VERSION','INSTRUCTIONS'):
+        key='POLICY_MULTI_SHOP_'+suffix
+        if key in source:
+            value=literal_value(source[key])
+            if suffix=='TERMS_VERSION':
+                from versioning import parse_version
+                parse_version(value)
+                if len(value)>64:raise ValueError('Multi-shop terms version is too long.')
+            elif not 1<=len(value.strip())<=4000:raise ValueError('Provide multi-shop purchase instructions.')
+            values[key]=value
     for suffix in ('ENABLED','FUZCAKE_DELEGATION_ENABLED'):
         key='POLICY_GRADING_JOURNEY_'+suffix
         if key in source:

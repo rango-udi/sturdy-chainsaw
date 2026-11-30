@@ -133,6 +133,10 @@ Stable machine codes are separate from translatable messages. ERROR rejects the 
 | `ORDER_RECEIPT_ACK_REQUIRED` | Explicit confirmation that you received this order is required. |
 | `ORDER_RECEIPT_NOT_READY` | The order fulfillment information is not ready for receipt confirmation. |
 | `ORDER_REQUEST_NOT_SUBMITTED` | No order request was recorded. Review the checkout details and place your order again. |
+| `ORDER_SHOP_ALLOCATION_INVALID` | The recorded shop allocations require review before money can move. |
+| `ORDER_SHOP_ALLOCATION_REQUIRED` | Choose the specific shop allocation for this operation. |
+| `ORDER_SHOP_QUOTE_CHANGED` | The shop allocation or its terms changed. Reload the quote and review it again. |
+| `ORDER_SHOP_QUOTE_REQUIRED` | Review the per-shop allocation and explicitly accept its terms before placing this order. |
 | `ORDER_TERMS_REQUIRED` | Explicit acceptance of the current cash-on-delivery instructions is required. |
 | `PARAMETER_TYPE` | The parameter has an incorrect type. |
 | `PARAMETER_UNKNOWN` | This parameter is not supported. |

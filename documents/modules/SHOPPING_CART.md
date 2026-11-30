@@ -4,6 +4,8 @@
 
 Giỏ hàng dùng Saleor Checkout làm nguồn dữ liệu cho dòng hàng, giá, thuế, phí và validation tồn kho. Backend giữ liên kết riêng giữa tài khoản đang đăng nhập và checkout Saleor; không sao chép cơ chế tính tiền vào database local. Tài khoản đăng nhập bằng email hoặc điện thoại đều có thể dùng giỏ; không gửi email/số điện thoại vào Saleor chỉ để giữ giỏ.
 
+Mua nhiều shop dùng [MULTI_SHOP_PURCHASES](MULTI_SHOP_PURCHASES.md): báo giá được đồng ý, khoản thanh toán và receipt theo từng shop; một shop giao xong không xác nhận thay toàn đơn.
+
 ## Đối tượng và thuộc tính
 
 `req` là bắt buộc; `def` do server sinh hoặc áp mặc định; `opt` có thể bỏ qua hoặc null theo bảng. Những field non-null đảm bảo định danh, tính toàn vẹn và khả năng đọc đúng tổng tiền từ upstream.

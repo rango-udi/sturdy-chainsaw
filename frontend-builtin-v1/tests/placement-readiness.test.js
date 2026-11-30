@@ -31,3 +31,10 @@ test('every independent placement gate explains why the button is disabled', () 
     assert.ok(reasons[0].message);
   }
 });
+
+test('multi-shop placement needs a current quote and separate acceptance',()=>{
+ const values={...ready,policy:{...ready.policy,multiShop:{enabled:true}},sellerDelivery:{complete:true,groups:[{},{ }]}};
+ assert.deepEqual(placementBlockers(values).map(r=>r.code),['SHOP_QUOTE','SHOP_TERMS']);
+ assert.deepEqual(placementBlockers({...values,shopQuote:{quoteDigest:'signed'},shopAccepted:true}),[]);
+ assert.equal(paymentAvailable('FUZCAKE_WALLET',{walletPayments:{enabled:true}}),true);
+});

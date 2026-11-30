@@ -13,6 +13,7 @@ Generated from the Python schema by `scripts/export_contracts.py`. A `!` type re
 | Argument | GraphQL type | req/opt/def | Default | Description |
 |---|---|---|---|---|
 | `action` | `String!` | req | `—` |  |
+| `allocationId` | `ID` | opt | `—` |  |
 | `amount` | `Decimal` | opt | `—` |  |
 | `clientReference` | `UUID!` | req | `—` |  |
 | `currency` | `String` | opt | `—` |  |
@@ -22,9 +23,10 @@ Generated from the Python schema by `scripts/export_contracts.py`. A `!` type re
 | `orderId` | `ID!` | req | `—` |  |
 
 ```graphql
-mutation ActOnHeldOrderFunds($action: String!, $amount: Decimal, $clientReference: UUID!, $currency: String, $evidenceReference: UUID, $expectedRevision: Int!, $operationsConfirmed: Boolean!, $orderId: ID!) {
+mutation ActOnHeldOrderFunds($action: String!, $allocationId: ID, $amount: Decimal, $clientReference: UUID!, $currency: String, $evidenceReference: UUID, $expectedRevision: Int!, $operationsConfirmed: Boolean!, $orderId: ID!) {
   actOnHeldOrderFunds(
     action: $action
+    allocationId: $allocationId
     amount: $amount
     clientReference: $clientReference
     currency: $currency
@@ -36,6 +38,9 @@ mutation ActOnHeldOrderFunds($action: String!, $amount: Decimal, $clientReferenc
     ok
     changed
     funds {
+      id
+      allocationId
+      storeId
       orderId
       status
       revision
@@ -3426,6 +3431,50 @@ mutation ConfirmMyOrderReceived($clientReference: UUID!, $expectedDeliveryRevisi
 }
 ```
 
+## confirmMyOrderShopReceipt
+
+`mutation` → `ConfirmOrderShopReceipt` · resolver: `apps.commerce.multi_shop_schema`.
+
+
+
+| Argument | GraphQL type | req/opt/def | Default | Description |
+|---|---|---|---|---|
+| `clientReference` | `UUID!` | req | `—` |  |
+| `entitlementId` | `ID!` | req | `—` |  |
+| `expectedShipmentRevision` | `Int!` | req | `—` |  |
+| `received` | `Boolean!` | req | `—` |  |
+
+```graphql
+mutation ConfirmMyOrderShopReceipt($clientReference: UUID!, $entitlementId: ID!, $expectedShipmentRevision: Int!, $received: Boolean!) {
+  confirmMyOrderShopReceipt(
+    clientReference: $clientReference
+    entitlementId: $entitlementId
+    expectedShipmentRevision: $expectedShipmentRevision
+    received: $received
+  ) {
+    ok
+    recorded
+    receipt {
+      orderId
+      entitlementId
+      storeId
+      confirmed
+      confirmedAt
+      shipmentRevision
+      reviewWindowDays
+      source
+    }
+    errors {
+      code
+      severity
+      field
+      message
+      params
+    }
+  }
+}
+```
+
 ## confirmSignInEmailVerification
 
 `mutation` → `Result` · resolver: `apps.accounts.schema`.
@@ -5897,16 +5946,20 @@ mutation OpenMyOrderComplaint($category: String!, $clientReference: UUID!, $deta
 | `currency` | `String!` | req | `—` |  |
 | `expectedTotal` | `Decimal!` | req | `—` |  |
 | `expectedUpdatedAt` | `DateTime!` | req | `—` |  |
+| `multiShopAccepted` | `Boolean` | opt | `—` |  |
+| `multiShopDigest` | `String` | opt | `—` |  |
 | `termsVersion` | `String!` | req | `—` |  |
 
 ```graphql
-mutation PlaceMyCodOrder($acceptedTerms: Boolean!, $clientReference: UUID!, $currency: String!, $expectedTotal: Decimal!, $expectedUpdatedAt: DateTime!, $termsVersion: String!) {
+mutation PlaceMyCodOrder($acceptedTerms: Boolean!, $clientReference: UUID!, $currency: String!, $expectedTotal: Decimal!, $expectedUpdatedAt: DateTime!, $multiShopAccepted: Boolean, $multiShopDigest: String, $termsVersion: String!) {
   placeMyCodOrder(
     acceptedTerms: $acceptedTerms
     clientReference: $clientReference
     currency: $currency
     expectedTotal: $expectedTotal
     expectedUpdatedAt: $expectedUpdatedAt
+    multiShopAccepted: $multiShopAccepted
+    multiShopDigest: $multiShopDigest
     termsVersion: $termsVersion
   ) {
     ok
@@ -6045,16 +6098,20 @@ mutation PlaceMyCodOrder($acceptedTerms: Boolean!, $clientReference: UUID!, $cur
 | `currency` | `String!` | req | `—` |  |
 | `expectedTotal` | `Decimal!` | req | `—` |  |
 | `expectedUpdatedAt` | `DateTime!` | req | `—` |  |
+| `multiShopAccepted` | `Boolean` | opt | `—` |  |
+| `multiShopDigest` | `String` | opt | `—` |  |
 | `termsVersion` | `String!` | req | `—` |  |
 
 ```graphql
-mutation PlaceMyHeldTransferOrder($acceptedTerms: Boolean!, $clientReference: UUID!, $currency: String!, $expectedTotal: Decimal!, $expectedUpdatedAt: DateTime!, $termsVersion: String!) {
+mutation PlaceMyHeldTransferOrder($acceptedTerms: Boolean!, $clientReference: UUID!, $currency: String!, $expectedTotal: Decimal!, $expectedUpdatedAt: DateTime!, $multiShopAccepted: Boolean, $multiShopDigest: String, $termsVersion: String!) {
   placeMyHeldTransferOrder(
     acceptedTerms: $acceptedTerms
     clientReference: $clientReference
     currency: $currency
     expectedTotal: $expectedTotal
     expectedUpdatedAt: $expectedUpdatedAt
+    multiShopAccepted: $multiShopAccepted
+    multiShopDigest: $multiShopDigest
     termsVersion: $termsVersion
   ) {
     ok
@@ -6243,12 +6300,14 @@ mutation PlaceMySimulatedAuctionBid($amount: String!, $clientReference: UUID!, $
 | `currency` | `String!` | req | `—` |  |
 | `expectedTotal` | `Decimal!` | req | `—` |  |
 | `expectedUpdatedAt` | `DateTime!` | req | `—` |  |
+| `multiShopAccepted` | `Boolean` | opt | `—` |  |
+| `multiShopDigest` | `String` | opt | `—` |  |
 | `termsVersion` | `String!` | req | `—` |  |
 | `walletScope` | `String!` | req | `—` |  |
 | `walletTermsDigest` | `String!` | req | `—` |  |
 
 ```graphql
-mutation PlaceMyWalletOrder($acceptedTerms: Boolean!, $auctionOfferId: UUID, $clientReference: UUID!, $currency: String!, $expectedTotal: Decimal!, $expectedUpdatedAt: DateTime!, $termsVersion: String!, $walletScope: String!, $walletTermsDigest: String!) {
+mutation PlaceMyWalletOrder($acceptedTerms: Boolean!, $auctionOfferId: UUID, $clientReference: UUID!, $currency: String!, $expectedTotal: Decimal!, $expectedUpdatedAt: DateTime!, $multiShopAccepted: Boolean, $multiShopDigest: String, $termsVersion: String!, $walletScope: String!, $walletTermsDigest: String!) {
   placeMyWalletOrder(
     acceptedTerms: $acceptedTerms
     auctionOfferId: $auctionOfferId
@@ -6256,6 +6315,8 @@ mutation PlaceMyWalletOrder($acceptedTerms: Boolean!, $auctionOfferId: UUID, $cl
     currency: $currency
     expectedTotal: $expectedTotal
     expectedUpdatedAt: $expectedUpdatedAt
+    multiShopAccepted: $multiShopAccepted
+    multiShopDigest: $multiShopDigest
     termsVersion: $termsVersion
     walletScope: $walletScope
     walletTermsDigest: $walletTermsDigest
@@ -7576,6 +7637,44 @@ mutation RefreshMyOrderPaymentOverview($orderId: ID!) {
   refreshMyOrderPaymentOverview(orderId: $orderId) {
     ok
     overview {
+      walletAllocations {
+        platformFeeCollected
+        platformFee {
+          amount
+          currency
+        }
+        sellerAmount {
+          amount
+          currency
+        }
+        id
+        orderId
+        storeName
+        amount {
+          amount
+          currency
+        }
+        status
+        revision
+        releaseDays
+        releaseAt
+        hasOpenCase
+        releaseReviewRequired
+        terms
+        source
+        testCredit
+        nativePaymentCreated
+        createdAt
+        updatedAt
+        completedAt
+        events {
+          revision
+          status
+          kind
+          displayName
+          createdAt
+        }
+      }
       walletCredit {
         platformFeeCollected
         platformFee {

@@ -419,7 +419,8 @@ class OrderComplaint(models.Model):
 
 class OrderFunds(models.Model):
     """Manual custody ledger. No PSP authorization, bank transfer or native paid mutation."""
-    placement = models.OneToOneField(OrderPlacement, on_delete=models.PROTECT, related_name='held_funds')
+    placement = models.ForeignKey(OrderPlacement, on_delete=models.PROTECT, related_name='held_fund_allocations')
+    allocation = models.OneToOneField('OrderShopAllocation',on_delete=models.PROTECT,null=True,related_name='held_funds')
     status = models.CharField(max_length=24, default='AWAITING_PAYMENT')
     revision = models.PositiveIntegerField(default=1)
     amount = models.DecimalField(max_digits=24, decimal_places=6)
@@ -430,7 +431,8 @@ class OrderFunds(models.Model):
 
     class Meta:
         permissions = [('manage_held_order_funds', 'Record verified platform-held transfers and authorized dispositions')]
-        constraints = [models.CheckConstraint(condition=Q(status__in=['AWAITING_PAYMENT','HELD','RELEASE_READY','REFUND_READY','PAID_OUT','REFUNDED'],amount__gt=0,revision__gt=0),name='order_funds_valid')]
+        constraints = [models.UniqueConstraint(fields=['placement'],condition=Q(allocation__isnull=True),name='order_funds_legacy_unique'),
+            models.CheckConstraint(condition=Q(status__in=['AWAITING_PAYMENT','HELD','RELEASE_READY','REFUND_READY','PAID_OUT','REFUNDED'],amount__gt=0,revision__gt=0),name='order_funds_valid')]
 
 
 class SellerObligationConfirmation(models.Model):
@@ -446,6 +448,7 @@ class OrderGovernanceEvent(models.Model):
     placement = models.ForeignKey(OrderPlacement, on_delete=models.PROTECT, related_name='governance_events')
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     complaint = models.ForeignKey(OrderComplaint, on_delete=models.PROTECT, null=True)
+    funds = models.ForeignKey(OrderFunds,on_delete=models.PROTECT,null=True,related_name='audit_events')
     client_reference = models.UUIDField()
     digest = models.CharField(max_length=64)
     kind = models.CharField(max_length=40)
@@ -588,7 +591,8 @@ class FuzcakeDeliveryEvent(models.Model):
 
 class WalletOrderPayment(models.Model):
     """Order-bound fuzcake credit reservation, never a bank or native charge."""
-    placement = models.OneToOneField(OrderPlacement,on_delete=models.PROTECT,related_name='wallet_payment')
+    placement = models.ForeignKey(OrderPlacement,on_delete=models.PROTECT,related_name='wallet_payments')
+    allocation = models.OneToOneField('OrderShopAllocation',on_delete=models.PROTECT,null=True,related_name='wallet_payment')
     buyer_wallet = models.ForeignKey('fuzcake.Wallet',on_delete=models.PROTECT,related_name='order_payments')
     seller_wallet = models.ForeignKey('fuzcake.Wallet',on_delete=models.PROTECT,related_name='order_receipts')
     store = models.ForeignKey('stores.Store',on_delete=models.PROTECT)
@@ -608,7 +612,8 @@ class WalletOrderPayment(models.Model):
     class Meta:
         permissions = [('view_wallet_payments','View fuzcake credit payment records'),
                        ('manage_wallet_payments','Settle or refund eligible fuzcake credit orders')]
-        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0,currency='VND',revision__gte=1,release_days__gte=1,release_days__lte=30)&~models.Q(buyer_wallet=models.F('seller_wallet')),name='wallet_order_amount_valid'),
+        constraints = [models.UniqueConstraint(fields=['placement','store'],name='wallet_order_store_unique'),
+            models.CheckConstraint(condition=models.Q(amount__gt=0,currency='VND',revision__gte=1,release_days__gte=1,release_days__lte=30)&~models.Q(buyer_wallet=models.F('seller_wallet')),name='wallet_order_amount_valid'),
             models.CheckConstraint(condition=(models.Q(status__in=['RESERVED','HELD'],debit_entry__isnull=True,credit_entry__isnull=True,completed_at__isnull=True)
                 |models.Q(status__in=['VOIDED','REFUNDED'],debit_entry__isnull=True,credit_entry__isnull=True,completed_at__isnull=False)
                 |models.Q(status='RELEASED',debit_entry__isnull=False,credit_entry__isnull=False,completed_at__isnull=False)),name='wallet_order_result_valid')]
@@ -647,6 +652,46 @@ class WalletSettlementCursor(models.Model):
 
 class WalletPaymentTermsVersion(models.Model):
     """First-use freeze of an operator-configured wallet policy, never overwritten."""
+    version = models.CharField(max_length=64,primary_key=True)
+    digest = models.CharField(max_length=64)
+    terms = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class OrderShopAllocation(models.Model):
+    """Immutable accepted native-price share; not an independent native order or charge."""
+    placement = models.ForeignKey(OrderPlacement,on_delete=models.PROTECT,related_name='shop_allocations')
+    store = models.ForeignKey('stores.Store',on_delete=models.PROTECT)
+    seller = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    store_name = models.CharField(max_length=150)
+    amount = models.DecimalField(max_digits=24,decimal_places=6)
+    currency = models.CharField(max_length=3)
+    snapshot = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['placement','store'],name='order_shop_allocation_unique'),
+            models.CheckConstraint(condition=Q(amount__gte=0),name='order_shop_amount_nonnegative')]
+
+
+class OrderShopReceipt(models.Model):
+    """An explicit buyer assertion for one historical seller slice, never all shops."""
+    entitlement = models.OneToOneField(OrderSellerEntitlement,on_delete=models.PROTECT,related_name='buyer_receipt')
+    confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    client_reference = models.UUIDField()
+    digest = models.CharField(max_length=64)
+    shipment = models.ForeignKey(DemoShipment,on_delete=models.PROTECT)
+    shipment_revision = models.PositiveIntegerField()
+    confirmed_at = models.DateTimeField(auto_now_add=True)
+    review_window_days = models.PositiveIntegerField(default=default_review_window_days)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['confirmed_by','client_reference'],name='shop_receipt_actor_nonce'),
+            models.CheckConstraint(condition=Q(shipment_revision__gte=1),name='shop_receipt_revision_positive')]
+
+
+class MultiShopTermsVersion(models.Model):
+    """Freeze first-used allocation terms; changing a version in place is forbidden."""
     version = models.CharField(max_length=64,primary_key=True)
     digest = models.CharField(max_length=64)
     terms = models.JSONField()

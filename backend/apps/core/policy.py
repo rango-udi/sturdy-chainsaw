@@ -21,6 +21,7 @@ def load_policy(path=DEFAULT_PATH):
                 raise ValueError('Duplicate module policy section')
             p.update(part)
         expected = {
+            "multi_shop": {"enabled":bool,"max_shops":int,"quote_minutes":int,"terms_version":str,"instructions":str},
             "grading_journey": {"enabled":bool,"fuzcake_delegation_enabled":bool,**{k:int for k in ("page_size","max_events","max_affected","lookback_days","text_max_length","detail_retention_days","cleanup_batch_size")}},
             "direct_messaging": {"enabled":bool,"uploads_enabled":bool,**{k:int for k in ('page_size', 'body_max_length', 'messages_per_hour', 'uploads_per_hour', 'max_attachments', 'max_live_bytes_mb', 'staging_hours', 'video_max_seconds', 'image_max_pixels', 'cleanup_batch_size', 'max_conversations')}},
             "seller_delivery": {"enabled":bool},
@@ -105,6 +106,14 @@ def load_policy(path=DEFAULT_PATH):
                 return raw.lower() == 'true'
             return schema(raw)
         p = resolve(p, expected)
+        multi=p['multi_shop']
+        if not (2<=multi['max_shops']<=100 and 1<=multi['quote_minutes']<=60 and 1<=len(multi['instructions'].strip())<=4000):
+            raise ValueError('multi_shop: invalid quote, shop or instruction bounds')
+        import re
+        if not re.fullmatch(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)',multi['terms_version']) or len(multi['terms_version'])>64:
+            raise ValueError('multi_shop: terms_version requires three numbers')
+        if multi['enabled'] and (not all(p[name]['enabled'] for name in ('checkout','seller_delivery','seller_orders','manual_operations','demo_shipping','order_governance')) or not p['orders']['history_enabled']):
+            raise ValueError('multi_shop requires checkout, order history, seller delivery, seller orders, manual operations, shipments and governance')
         journey=p['grading_journey']
         if not (1<=journey['page_size']<=100 and 50<=journey['max_events']<=10000 and 1<=journey['max_affected']<=100 and 1<=journey['lookback_days']<=3650 and 100<=journey['text_max_length']<=4000 and 1<=journey['detail_retention_days']<=3650 and 1<=journey['cleanup_batch_size']<=500):
             raise ValueError('grading_journey: invalid limits')

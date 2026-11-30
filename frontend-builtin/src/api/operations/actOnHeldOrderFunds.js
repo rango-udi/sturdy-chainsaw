@@ -4,9 +4,10 @@
 import { graphql } from '../client.js';
 
 export const document = /* GraphQL */ `
-mutation ActOnHeldOrderFunds($action: String!, $amount: Decimal, $clientReference: UUID!, $currency: String, $evidenceReference: UUID, $expectedRevision: Int!, $operationsConfirmed: Boolean!, $orderId: ID!) {
+mutation ActOnHeldOrderFunds($action: String!, $allocationId: ID, $amount: Decimal, $clientReference: UUID!, $currency: String, $evidenceReference: UUID, $expectedRevision: Int!, $operationsConfirmed: Boolean!, $orderId: ID!) {
   actOnHeldOrderFunds(
     action: $action
+    allocationId: $allocationId
     amount: $amount
     clientReference: $clientReference
     currency: $currency
@@ -18,6 +19,9 @@ mutation ActOnHeldOrderFunds($action: String!, $amount: Decimal, $clientReferenc
     ok
     changed
     funds {
+      id
+      allocationId
+      storeId
       orderId
       status
       revision
@@ -58,6 +62,17 @@ const metadata = {
       "hasDefault": false,
       "description": "",
       "scalar": "String",
+      "json": false,
+      "options": []
+    },
+    {
+      "name": "allocationId",
+      "type": "ID",
+      "required": false,
+      "default": null,
+      "hasDefault": false,
+      "description": "",
+      "scalar": "ID",
       "json": false,
       "options": []
     },

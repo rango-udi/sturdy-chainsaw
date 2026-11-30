@@ -4,7 +4,7 @@
 import { graphql } from '../client.js';
 
 export const document = /* GraphQL */ `
-mutation PlaceMyWalletOrder($acceptedTerms: Boolean!, $auctionOfferId: UUID, $clientReference: UUID!, $currency: String!, $expectedTotal: Decimal!, $expectedUpdatedAt: DateTime!, $termsVersion: String!, $walletScope: String!, $walletTermsDigest: String!) {
+mutation PlaceMyWalletOrder($acceptedTerms: Boolean!, $auctionOfferId: UUID, $clientReference: UUID!, $currency: String!, $expectedTotal: Decimal!, $expectedUpdatedAt: DateTime!, $multiShopAccepted: Boolean, $multiShopDigest: String, $termsVersion: String!, $walletScope: String!, $walletTermsDigest: String!) {
   placeMyWalletOrder(
     acceptedTerms: $acceptedTerms
     auctionOfferId: $auctionOfferId
@@ -12,6 +12,8 @@ mutation PlaceMyWalletOrder($acceptedTerms: Boolean!, $auctionOfferId: UUID, $cl
     currency: $currency
     expectedTotal: $expectedTotal
     expectedUpdatedAt: $expectedUpdatedAt
+    multiShopAccepted: $multiShopAccepted
+    multiShopDigest: $multiShopDigest
     termsVersion: $termsVersion
     walletScope: $walletScope
     walletTermsDigest: $walletTermsDigest
@@ -210,6 +212,28 @@ const metadata = {
       "hasDefault": false,
       "description": "",
       "scalar": "DateTime",
+      "json": false,
+      "options": []
+    },
+    {
+      "name": "multiShopAccepted",
+      "type": "Boolean",
+      "required": false,
+      "default": null,
+      "hasDefault": false,
+      "description": "",
+      "scalar": "Boolean",
+      "json": false,
+      "options": []
+    },
+    {
+      "name": "multiShopDigest",
+      "type": "String",
+      "required": false,
+      "default": null,
+      "hasDefault": false,
+      "description": "",
+      "scalar": "String",
       "json": false,
       "options": []
     },

@@ -460,6 +460,16 @@ Defaults below come from the template, not the running environment. The server v
 | `moderation.window_seconds` | `POLICY_MODERATION_WINDOW_SECONDS` | `3600` |
 | `moderation.retention_days` | `POLICY_MODERATION_RETENTION_DAYS` | `180` |
 
+## multi_shop
+
+| Policy key | Environment variable | Template default |
+|---|---|---|
+| `multi_shop.enabled` | `POLICY_MULTI_SHOP_ENABLED` | `false` |
+| `multi_shop.max_shops` | `POLICY_MULTI_SHOP_MAX_SHOPS` | `20` |
+| `multi_shop.quote_minutes` | `POLICY_MULTI_SHOP_QUOTE_MINUTES` | `15` |
+| `multi_shop.terms_version` | `POLICY_MULTI_SHOP_TERMS_VERSION` | `11.0.0` |
+| `multi_shop.instructions` | `POLICY_MULTI_SHOP_INSTRUCTIONS` | `"One native order may contain several shops. Review each shop's allocated merchandise and native shipping, delivery agreement and payment before confirming. Each shop is delivered and settled separately. External carrier fees are paid as agreed and are not added to this quote. Whole-order cancellation requires all affected parties; physical returns or refunds after payout use a separate process."` |
+
 ## notifications
 
 | Policy key | Environment variable | Template default |

@@ -10,6 +10,22 @@ from env_files import read_env
 
 
 class FuzcakeConfigurationTests(unittest.TestCase):
+    def test_multi_shop_profile_preserves_runtime_and_rejects_partial_invalid_write(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);runtime=root/'.env';profile=root/'.env.fuzcake'
+            runtime.write_text('DJANGO_SECRET_KEY=preserved-private-binding\nPOLICY_MULTI_SHOP_QUOTE_MINUTES=7\n')
+            profile.write_text('POLICY_MULTI_SHOP_ENABLED=true\nPOLICY_MULTI_SHOP_MAX_SHOPS=12\n')
+            with patch.dict(os.environ,{'FUZCAKE_SETUP_ACK':'CREATE_FUZCAKE_DATA'}):configure_fuzcake(root)
+            values=read_env(runtime)
+            self.assertEqual(values['POLICY_MULTI_SHOP_ENABLED'],'true')
+            self.assertEqual(values['POLICY_MULTI_SHOP_QUOTE_MINUTES'],'7')
+            self.assertEqual(values['DJANGO_SECRET_KEY'],'preserved-private-binding')
+            before=runtime.read_bytes()
+            for suffix,value in [('ENABLED','yes'),('MAX_SHOPS','1'),('QUOTE_MINUTES','61'),('TERMS_VERSION','v11'),('INSTRUCTIONS','""')]:
+                profile.write_text('POLICY_MULTI_SHOP_'+suffix+'='+value+'\n')
+                with patch.dict(os.environ,{'FUZCAKE_SETUP_ACK':'CREATE_FUZCAKE_DATA'}),self.assertRaises(ValueError):configure_fuzcake(root)
+                self.assertEqual(runtime.read_bytes(),before)
+
     def test_private_message_profile_overrides_and_invalid_input_are_atomic(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);runtime=root/'.env';profile=root/'.env.fuzcake'

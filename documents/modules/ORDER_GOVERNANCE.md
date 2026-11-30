@@ -6,6 +6,8 @@
 historical entitlement và support có quyền riêng. Không dùng email, SKU hoặc product catalog hiện tại
 để suy quyền với đơn cũ. Trạng thái native Saleor, chuẩn bị của seller và hồ sơ hỗ trợ là ba đối tượng độc lập.
 
+Mua nhiều shop dùng [MULTI_SHOP_PURCHASES](MULTI_SHOP_PURCHASES.md): báo giá được đồng ý, khoản thanh toán và receipt theo từng shop; một shop giao xong không xác nhận thay toàn đơn.
+
 ## Trạng thái chuẩn bị tự động
 
 | Seller operation | Work status | displayStatus trả cho customer/seller |

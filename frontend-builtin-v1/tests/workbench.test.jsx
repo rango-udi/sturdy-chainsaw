@@ -1418,3 +1418,38 @@ test("expired auctions hide the bid form even before the next server refresh", a
   expect(await screen.findByText("Bidding has ended.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Place bid" })).toBeNull();
 });
+
+test('multi-shop checkout submits the displayed allocation only after separate consent', async()=>{
+ readyCheckout();
+ handlers.multiShopPolicy={enabled:true};
+ handlers.myCheckoutSellerDelivery.groups.push({...handlers.myCheckoutSellerDelivery.groups[0],store_id:2,store_name:'Second shop'});
+ handlers.myMultiShopQuote={quoteDigest:'signed-shop-quote',instructions:'Each shop settles separately.',shops:[{storeId:'1',storeName:'First allocation',amount:{amount:25,currency:'VND'},nativeShipping:{amount:0,currency:'VND'}},{storeId:'2',storeName:'Second allocation',amount:{amount:75,currency:'VND'},nativeShipping:{amount:0,currency:'VND'}}]};
+ handlers.placeMyCodOrder={ok:true,placement:{order:{id:'multi-order'}}};
+ render(<Checkout user={{id:'customer-1',email:'customer@example.test'}} cartChanged={()=>{}}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Continue to review'}));
+ expect(await screen.findByText(/Each shop settles separately/)).toBeTruthy();
+ const submit=screen.getByRole('button',{name:/Place order/});
+ fireEvent.click(screen.getByRole('checkbox',{name:/I agree to the order terms/}));
+ expect(submit.disabled).toBe(true);
+ fireEvent.click(screen.getByRole('checkbox',{name:'I accept these shop allocations and terms.'}));
+ await waitFor(()=>expect(submit.disabled).toBe(false));
+ fireEvent.click(submit);
+ await waitFor(()=>expect(window.location.hash).toBe('#/order/multi-order'));
+ const writes=calls.filter(c=>c.field==='placeMyCodOrder');expect(writes.length).toBe(1);
+ expect(writes[0].variables).toMatchObject({multiShopDigest:'signed-shop-quote',multiShopAccepted:true});
+});
+
+test('changing multi-shop payment clears quote acceptance before a new quote is loaded',async()=>{
+ readyCheckout();handlers.multiShopPolicy={enabled:true};
+ handlers.orderGovernancePolicy={enabled:true,heldTransferEnabled:true};
+ handlers.myCheckoutSellerDelivery.groups.push({...handlers.myCheckoutSellerDelivery.groups[0],store_id:2,store_name:'Second shop'});
+ handlers.myMultiShopQuote=({paymentMethod})=>({quoteDigest:'signed-'+paymentMethod,instructions:'Shop allocation conditions',shops:[]});
+ render(<Checkout user={{id:'customer-1',email:'customer@example.test'}} cartChanged={()=>{}}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Continue to review'}));
+ const consent=await screen.findByRole('checkbox',{name:'I accept these shop allocations and terms.'});fireEvent.click(consent);
+ fireEvent.click(screen.getByRole('button',{name:'Back to delivery & payment'}));
+ fireEvent.click(screen.getByRole('radio',{name:/Held bank transfer/}));
+ fireEvent.click(screen.getByRole('button',{name:'Continue to review'}));
+ await waitFor(()=>expect(screen.getByRole('checkbox',{name:'I accept these shop allocations and terms.'}).checked).toBe(false));
+ expect(calls.filter(c=>c.field==='placeMyHeldTransferOrder').length).toBe(0);
+});

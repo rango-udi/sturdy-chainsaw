@@ -26,15 +26,16 @@ export const deliveryOptions = () => call("calculateMyCheckoutDeliveryOptions");
 export const selectDelivery = (values) =>
   call("selectMyCheckoutDelivery", values);
 export const checkoutPolicy = async () => {
-  const [policy, governance] = await Promise.all([
+  const [policy, governance, multiShop] = await Promise.all([
     call("publicConfig"),
     call("orderGovernancePolicy"),
+    call("multiShopPolicy"),
   ]);
-  return { ...policy, orderGovernance: governance };
+  return { ...policy, orderGovernance: governance, multiShop };
 };
 export const placeOrder = (method, values) =>
   call(
-    method === "HELD_TRANSFER" ? "placeMyHeldTransferOrder" : "placeMyCodOrder",
+    method === "FUZCAKE_WALLET" ? "placeMyWalletOrder" : method === "HELD_TRANSFER" ? "placeMyHeldTransferOrder" : "placeMyCodOrder",
     values,
   );
 export const pendingPlacement = () => call("myPendingOrderPlacement");
@@ -43,3 +44,5 @@ export const reconcilePlacement = (clientReference) =>
 
 export const sellerDeliveryChoices = () => call("myCheckoutSellerDelivery");
 export const selectSellerDelivery = option => call("selectMySellerDelivery",{optionId:option.id,expectedRevision:option.revision});
+
+export const shopQuote = paymentMethod => call("myMultiShopQuote",{paymentMethod});

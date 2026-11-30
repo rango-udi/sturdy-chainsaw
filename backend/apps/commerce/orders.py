@@ -146,10 +146,14 @@ def native_order(value,placement):
 
 def project(row):
     """Local IDs identify only the caller's records; checkout/native order capabilities are excluded."""
+    terms=row.terms_snapshot
+    if terms.get('multi_shop') is not None:
+        from .multi_shop import public_terms
+        terms={**terms,'multi_shop':public_terms(terms['multi_shop'])}
     return dict(id=row.pk,client_reference=row.client_reference,status=row.state,payment_method=row.payment_method,failure_code=row.failure_code or None,
         order={**row.snapshot,'created':parse_datetime(row.snapshot['created']),'updated_at':parse_datetime(row.snapshot['updated_at']),
                'id':row.pk,'payment_method':row.payment_method,'observed_at':row.observed_at,'attention_reasons':row.attention_reasons} if row.snapshot else None,
-        terms_snapshot=row.terms_snapshot,created_at=row.created_at,updated_at=row.updated_at)
+        terms_snapshot=terms,created_at=row.created_at,updated_at=row.updated_at)
 
 
 def find_order(row):
@@ -204,7 +208,7 @@ def preflight(link,row):
     except (KeyError,TypeError,ValueError):invalid_provider()
 
 
-def prepare(request,client_reference,expected_updated_at,expected_total,currency,terms_version,accepted_terms,payment_method='COD',wallet_scope=None,wallet_terms_digest=None,auction_offer_id=None):
+def prepare(request,client_reference,expected_updated_at,expected_total,currency,terms_version,accepted_terms,payment_method='COD',wallet_scope=None,wallet_terms_digest=None,auction_offer_id=None,multi_shop_digest=None,multi_shop_accepted=None):
     """A durable outer transaction must commit the intent before any native create call.
 
     Django rejects use inside a non-test outer transaction. Thus enabling global
@@ -228,6 +232,10 @@ def prepare(request,client_reference,expected_updated_at,expected_total,currency
     if auction_offer_id is not None:
         if payment_method!='FUZCAKE_WALLET':raise DomainError(ErrorCode.ORDER_PAYMENT_UNSUPPORTED)
         terms.append(str(auction_offer_id))
+    if multi_shop_digest is not None or multi_shop_accepted is not None:
+        if not isinstance(multi_shop_digest,str) or len(multi_shop_digest)>1024 or multi_shop_accepted is not True:
+            raise DomainError(ErrorCode.ORDER_SHOP_QUOTE_REQUIRED,'multiShopDigest')
+        terms.extend(['MULTI_SHOP',multi_shop_digest,multi_shop_accepted])
     digest=hashlib.sha256(json.dumps(terms,separators=(',',':')).encode()).hexdigest()
     with transaction.atomic(durable=True):
         user=actor(request,lock=True)
@@ -258,11 +266,19 @@ def prepare(request,client_reference,expected_updated_at,expected_total,currency
         seller_snapshot=capture(row)
         from .seller_delivery import accepted
         seller_delivery=accepted(user,link,row)
+        multi_shop=None
+        shop_count=len({line['store_id'] for line in seller_snapshot})
+        if shop_count>1 and (payment_method!='COD' or multi_shop_digest is not None):
+            if auction_offer_id is not None:raise DomainError(ErrorCode.ORDER_PAYMENT_UNSUPPORTED)
+            from .multi_shop import accept,config as multi_config
+            if not multi_config()['enabled'] and multi_shop_digest is None:raise DomainError(ErrorCode.ORDER_PAYMENT_UNSUPPORTED,'paymentMethod')
+            multi_shop=accept(user,row,seller_snapshot,seller_delivery,payment_method,multi_shop_digest,multi_shop_accepted)
+        elif multi_shop_digest is not None:raise DomainError(ErrorCode.ORDER_SHOP_QUOTE_CHANGED,'multiShopDigest')
         if payment_method in ('HELD_TRANSFER','FUZCAKE_WALLET'):
             from collections import Counter
             expected=Counter((line['variant']['product']['id'],line['variant']['id']) for line in row['lines'] for _ in range(line['quantity']))
             captured=Counter((line['product_id'],line['variant_id']) for line in seller_snapshot for _ in range(line['quantity']))
-            if captured!=expected or len({line['store_id'] for line in seller_snapshot})!=1:
+            if captured!=expected or shop_count!=1 and multi_shop is None:
                 raise DomainError(ErrorCode.ORDER_PAYMENT_UNSUPPORTED,'paymentMethod')
         preflight(link,row)
         token=checkout_token(link.checkout_id)
@@ -272,6 +288,11 @@ def prepare(request,client_reference,expected_updated_at,expected_total,currency
             checkout_token=token,channel_slug=link.channel_slug,expected_total=total,currency=currency,
             seller_snapshot=seller_snapshot,payment_method=payment_method,
             terms_snapshot=dict(seller_delivery=seller_delivery,version=required_version,instructions=p['cod_instructions'] if payment_method=='COD' else settings.POLICY['wallet_payments']['instructions'] if payment_method=='FUZCAKE_WALLET' else settings.POLICY['order_governance']['transfer_instructions'],accepted_at=timezone.now().isoformat()))
+        if multi_shop is not None:
+            from .multi_shop import freeze
+            placement.terms_snapshot['multi_shop']=multi_shop
+            placement.save(update_fields=['terms_snapshot'])
+            freeze(placement,multi_shop)
         if payment_method=='FUZCAKE_WALLET':
             from .wallet_payments import reserve
             from .wallet_payments import frozen_terms
@@ -283,7 +304,10 @@ def prepare(request,client_reference,expected_updated_at,expected_total,currency
             reserve(request,placement,wallet_scope,wallet_terms_digest)
         if payment_method=='HELD_TRANSFER':
             from .models import OrderFunds
-            OrderFunds.objects.create(placement=placement,amount=total,currency=currency)
+            if multi_shop is None:OrderFunds.objects.create(placement=placement,amount=total,currency=currency)
+            else:
+                for allocation in placement.shop_allocations.order_by('store_id'):
+                    if allocation.amount>0:OrderFunds.objects.create(placement=placement,allocation=allocation,amount=allocation.amount,currency=currency)
     return placement,True
 
 

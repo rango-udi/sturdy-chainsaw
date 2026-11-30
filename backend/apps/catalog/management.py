@@ -223,7 +223,7 @@ def ensure_auction_product_removable(product, for_deletion=False):
     from apps.auctions.models import MarketplaceAuction,MarketplaceOrderBinding
 
     if for_deletion and MarketplaceOrderBinding.objects.filter(offer__auction__product=product,active=True,
-            placement__wallet_payment__status__in=['RESERVED','HELD']).exists():
+            placement__wallet_payments__status__in=['RESERVED','HELD']).exists():
         raise DomainError(ErrorCode.CONFLICT,'productId',message='This product is still required by an unresolved auction order.')
     credit_auctions = MarketplaceAuction.objects.filter(product=product).exclude(
         credit_policy=MarketplaceAuction.CreditPolicy.SIMULATED,

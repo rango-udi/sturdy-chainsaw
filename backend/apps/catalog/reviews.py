@@ -116,10 +116,11 @@ def queue(request,status='PENDING',**values):
 def reviewable(request,order_id):
     user=actor(request);orders.history_gate()
     order=orders.owned(request,id=order_id)
-    if order.state not in orders.CREATED or not OrderReceiptConfirmation.objects.filter(placement=order).exists():return []
+    from apps.commerce.shop_receipts import receipt_for
+    if order.state not in orders.CREATED:return []
     return [dict(store_id=item.store_id,store_name=item.store.name,already_reviewed=SellerReview.objects.filter(entitlement=item).exists())
         for item in OrderSellerEntitlement.objects.select_related('store').filter(placement=order).exclude(seller=user)
-        if item.store.owner_id==item.seller_id and stores().filter(pk=item.store_id).exists()]
+        if receipt_for(order,item.store_id,user.pk) and item.store.owner_id==item.seller_id and stores().filter(pk=item.store_id).exists()]
 
 
 def event(row,user,ref,hashed,kind,reason=''):
@@ -153,8 +154,9 @@ def create(request,order_id,store_id,client_reference,stars,body=''):
     order=OrderPlacement.objects.select_for_update().filter(pk=order_id,user=user,state__in=orders.CREATED).first()
     if order is None:raise DomainError(ErrorCode.NOT_FOUND,'orderId')
     entitlement=OrderSellerEntitlement.objects.select_related('store').filter(placement=order,store_id=store_id).first()
+    from apps.commerce.shop_receipts import receipt_for
     if (entitlement is None or entitlement.seller_id==user.pk or entitlement.store.owner_id!=entitlement.seller_id
-        or not OrderReceiptConfirmation.objects.filter(placement=order).exists() or not stores().filter(pk=store_id).exists()):
+        or not receipt_for(order,store_id,user.pk) or not stores().filter(pk=store_id).exists()):
         raise DomainError(ErrorCode.REVIEW_INELIGIBLE)
     if SellerReview.objects.filter(entitlement=entitlement).exists():raise DomainError(ErrorCode.CONFLICT,'orderId')
     row=SellerReview.objects.create(entitlement=entitlement,author=user,store_id=store_id,client_reference=ref,digest=hashed,stars=stars,body=content)

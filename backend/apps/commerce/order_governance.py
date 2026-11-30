@@ -80,12 +80,24 @@ def active_cases(order,entitlement_id=None):
 def preparation_holds(order,entitlement_id):
     """Persisted safety holds do not disappear when write APIs are disabled."""
     holds=[]
+    from .multi_shop import validate_allocations,validate_obligations
+    try:
+        allocations=validate_allocations(order)
+        validate_obligations(order,allocations)
+    except DomainError:
+        holds.append('PAYMENT_ALLOCATION_REVIEW_REQUIRED')
     if active_cases(order,entitlement_id):holds.append('ORDER_COMPLAINT_OPEN')
-    if order.payment_method=='HELD_TRANSFER' and not OrderFunds.objects.filter(placement=order,status='HELD').exists():
+    funds=OrderFunds.objects.filter(placement=order,status='HELD')
+    entitlement=OrderSellerEntitlement.objects.filter(pk=entitlement_id,placement=order).first()
+    if entitlement and order.shop_allocations.exists():funds=funds.filter(allocation__store_id=entitlement.store_id)
+    zero=bool(entitlement and order.shop_allocations.filter(store_id=entitlement.store_id,amount=0).exists())
+    if order.payment_method=='HELD_TRANSFER' and not zero and not funds.exists():
         holds.append('PAYMENT_HOLD_REQUIRED')
     if order.payment_method=='FUZCAKE_WALLET':
         from .models import WalletOrderPayment
-        if not WalletOrderPayment.objects.filter(placement=order,status__in=['HELD','RELEASED']).exists():holds.append('PAYMENT_HOLD_REQUIRED')
+        payments=WalletOrderPayment.objects.filter(placement=order,status__in=['HELD','RELEASED'])
+        if entitlement:payments=payments.filter(store_id=entitlement.store_id)
+        if not zero and not payments.exists():holds.append('PAYMENT_HOLD_REQUIRED')
     return holds
 
 
@@ -143,13 +155,13 @@ def decide_cancellation(request,id,client_reference,expected_revision,accepted):
         return cancellation_summary(row,user),True
 
 
-def append(order,user,ref,hashed,kind,message='',complaint=None,evidence=None):
+def append(order,user,ref,hashed,kind,message='',complaint=None,evidence=None,funds=None):
     """Reserve extra capacity for finishing cases and monetary dispositions."""
     count=order.governance_events.count()
     if kind in ('COMPLAINT_OPENED','COMPLAINT_MESSAGE') and count>=config()['max_events_per_order']-2*config()['max_cases_per_order']-10:
         raise DomainError(ErrorCode.ORDER_GOVERNANCE_LIMIT)
     return OrderGovernanceEvent.objects.create(placement=order,actor=user,client_reference=ref,digest=hashed,
-        kind=kind,message=message,complaint=complaint,evidence_reference=evidence)
+        kind=kind,message=message,complaint=complaint,evidence_reference=evidence,funds=funds)
 
 
 def previous(user,ref,hashed,order):
@@ -193,10 +205,11 @@ def open_complaint(request,entitlement_id,client_reference,category,details,shar
         if OrderComplaint.objects.filter(entitlement=entitlement,opened_by=user,status='OPEN').exists():raise DomainError(ErrorCode.CONFLICT)
         # A completed payout cannot be undone locally; support remains available afterwards.
         row=OrderComplaint.objects.create(entitlement=entitlement,opened_by=user,category=category,details=details)
-        funds=OrderFunds.objects.select_for_update().filter(placement=order,status='RELEASE_READY').first()
-        if funds:
+        fund_rows=OrderFunds.objects.select_for_update(of=('self',)).filter(placement=order,status='RELEASE_READY')
+        fund_rows=fund_rows.filter(Q(allocation__isnull=True)|Q(allocation__store_id=entitlement.store_id))
+        for funds in fund_rows.order_by('pk'):
             funds.status='HELD';funds.revision+=1;funds.save(update_fields=['status','revision'])
-            append(order,user,uuid.uuid4(),digest(['complaint_hold',row.pk,funds.revision]),'RELEASE_HELD_BY_COMPLAINT')
+            append(order,user,uuid.uuid4(),digest(['complaint_hold',row.pk,funds.revision]),'RELEASE_HELD_BY_COMPLAINT',funds=funds)
         if order.payment_method=='FUZCAKE_WALLET':
             from .wallet_payments import pause_for_complaint
             pause_for_complaint(order,user,row)
@@ -226,26 +239,49 @@ def close_complaint(request,id,client_reference,expected_revision,message,withdr
         return complaint_projection(row),True
 
 
+
+def select_funds(order,user,allocation_id=None,lock=False):
+    rows=OrderFunds.objects.select_for_update(of=('self',)) if lock else OrderFunds.objects
+    rows=rows.filter(placement=order).select_related('allocation')
+    if allocation_id is not None:rows=rows.filter(allocation_id=identifier(allocation_id,'allocationId'))
+    staff=user.role=='ADMIN' and user.has_perm('commerce.manage_held_order_funds')
+    if user.pk!=order.user_id and not staff:
+        rows=rows.filter(Q(allocation__isnull=True)|Q(allocation__seller=user,allocation__store__owner=user))
+    batch=list(rows.order_by('pk')[:2])
+    if len(batch)>1:raise DomainError(ErrorCode.ORDER_SHOP_ALLOCATION_REQUIRED,'allocationId')
+    if not batch and allocation_id is not None:raise DomainError(ErrorCode.NOT_FOUND,'allocationId')
+    return batch[0] if batch else None
+
+
+def funds_allocations(request,order_id,staff=False):
+    user=actor(request,'manage_held_order_funds' if staff else None);order=scoped_order(user,order_id,staff=staff)
+    rows=OrderFunds.objects.filter(placement=order).select_related('allocation').order_by('pk')
+    if user.pk!=order.user_id and not staff:rows=rows.filter(Q(allocation__isnull=True)|Q(allocation__seller=user,allocation__store__owner=user))
+    if rows.count()>100:raise DomainError(ErrorCode.ORDER_SHOP_ALLOCATION_INVALID)
+    return [funds_projection(row,user) for row in rows]
+
+
 def funds_projection(row,user):
     """Seller never sees another store's amount or the shared order total."""
+    from .shop_receipts import receipt_for
     order=row.placement;buyer=user.pk==order.user_id
     staff=user.role=='ADMIN' and user.has_perm('commerce.manage_held_order_funds')
-    return dict(order_id=order.pk,status=row.status,revision=row.revision,
-        amount=row.amount if buyer or staff else None,currency=row.currency,
-        buyer_completed=row.buyer_completed,sellers_completed=row.seller_confirmations.count(),
-        sellers_required=order.seller_entitlements.count(),source='MANUAL_PLATFORM_CUSTODY',
+    return dict(id=row.pk,allocation_id=row.allocation_id,store_id=row.allocation.store_id if row.allocation_id else None,order_id=order.pk,status=row.status,revision=row.revision,
+        amount=row.amount if buyer or staff or row.allocation_id and row.allocation.seller_id==user.pk else None,currency=row.currency,
+        buyer_completed=row.buyer_completed or bool(row.allocation_id and receipt_for(order,row.allocation.store_id,order.user_id)),sellers_completed=row.seller_confirmations.count(),
+        sellers_required=1 if row.allocation_id else order.seller_entitlements.count(),source='MANUAL_PLATFORM_CUSTODY',
         bank_transfer_performed=False,psp_hold_verified=False,
         instructions=config()['transfer_instructions'] if buyer else '')
 
 
-def funds(request,order_id,staff=False):
+def funds(request,order_id,staff=False,allocation_id=None):
     user=actor(request,'manage_held_order_funds' if staff else None);order=scoped_order(user,order_id,staff=staff)
-    row=OrderFunds.objects.filter(placement=order).first()
+    row=select_funds(order,user,allocation_id)
     return funds_projection(row,user) if row else None
 
 
 def funds_action(request,order_id,client_reference,expected_revision,action,operations_confirmed,
-                 amount=None,currency=None,evidence_reference=None):
+                 amount=None,currency=None,evidence_reference=None,allocation_id=None):
     """Record actual custody/disposition or explicit party completion; no external side effect.
 
     Staff statements require private evidence and a second operator for payout/refund.
@@ -258,58 +294,92 @@ def funds_action(request,order_id,client_reference,expected_revision,action,oper
     ref=reference(client_reference);proof=reference(evidence_reference) if staff else None
     if not staff and any(v is not None for v in (amount,currency,evidence_reference)):raise DomainError(ErrorCode.VALIDATION_INVALID)
     numeric=amount_value(amount) if staff else None
-    hashed=digest([str(order_id),expected_revision,action,str(numeric),currency,str(proof)])
+    values=[str(order_id),expected_revision,action,str(numeric),currency,str(proof)]
+    if allocation_id is not None:values.append(str(identifier(allocation_id,'allocationId')))
+    hashed=digest(values)
     # Read only native order facts outside local locks, then prove freshness again at commit.
     observer=actor(request,'manage_held_order_funds' if staff else None)
     transfer_gate();preview=scoped_order(observer,order_id,staff=staff)
     if staff and observer.pk in party_ids(preview):raise DomainError(ErrorCode.AUTH_FORBIDDEN)
     if previous(observer,ref,hashed,preview):
-        replay=OrderFunds.objects.filter(placement=preview).first()
+        replay=select_funds(preview,observer,allocation_id)
         if replay is None:raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
         return funds_projection(replay,observer),False
-    native,_=cancellations.read_native(preview)
+    if preview.shop_allocations.exists():
+        from . import order_client
+        from .cancellation_execution import PREFLIGHT
+        result=order_client.query(PREFLIGHT,{'id':preview.native_order_id})
+        if not isinstance(result,dict) or result.get('order') is None:raise DomainError(ErrorCode.PROVIDER_UNAVAILABLE)
+        native=result['order']
+    else:native,_=cancellations.read_native(preview)
     with transaction.atomic():
         user=actor(request,'manage_held_order_funds' if staff else None,lock=True)
         transfer_gate();order=scoped_order(user,order_id,lock=True,staff=staff)
         if staff and user.pk in party_ids(order):raise DomainError(ErrorCode.AUTH_FORBIDDEN)
-        row=OrderFunds.objects.select_for_update().filter(placement=order).first()
+        row=select_funds(order,user,allocation_id,lock=True)
         if row is None or order.payment_method!='HELD_TRANSFER':raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
+        from .multi_shop import validate_allocations
+        allocations=validate_allocations(order)
+        if allocations:
+            from .multi_shop import verify_unpaid
+            verify_unpaid(order,native)
+        from .multi_shop import validate_obligations
+        validate_obligations(order,allocations)
+        if allocations:
+            allocation=next((a for a in allocations if a.pk==row.allocation_id),None)
+            if allocation is None or (allocation.amount,allocation.currency)!=(row.amount,row.currency):raise DomainError(ErrorCode.ORDER_SHOP_ALLOCATION_INVALID)
+            selected=order.seller_entitlements.filter(store_id=allocation.store_id,seller_id=allocation.seller_id)
+        else:
+            if row.allocation_id is not None or row.amount!=order.expected_total:raise DomainError(ErrorCode.ORDER_SHOP_ALLOCATION_INVALID)
+            selected=order.seller_entitlements.all()
+        store_id=row.allocation.store_id if row.allocation_id else None
+        from .wallet_payments import blocked
+        unresolved=blocked(order,store_id)
         old=previous(user,ref,hashed,order)
         if old:return funds_projection(row,user),False
         check_revision(row.revision,expected_revision)
         cancellations.cache_native(order,native)
-        if action not in ('AUTHORIZE_REFUND','RECORD_REFUND'):verify_full_binding(order,native)
+        if action not in ('AUTHORIZE_REFUND','RECORD_REFUND'):
+            verify_full_binding(order,native)
+            from .multi_shop import validate_native_shares
+            validate_native_shares(order,native)
         if order.state!='CREATED':raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
         if staff and (numeric!=row.amount or currency!=row.currency):raise DomainError(ErrorCode.CONFLICT,'amount')
-        unresolved=active_cases(order) or OrderCancellationRequest.objects.filter(placement=order,status__in=cancellations.ACTIVE).exists()
+        # The affected store's frozen escrow has its own complaint/cancellation holds.
         if action=='RECORD_HELD':
             if row.status!='AWAITING_PAYMENT' or unresolved or order.state!='CREATED' or order.snapshot['status'] not in ('UNCONFIRMED','UNFULFILLED') or order.snapshot['is_paid']:
                 raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
-            if Decimal(order.snapshot['total']['gross']['amount'])!=row.amount:raise DomainError(ErrorCode.CONFLICT,'amount')
+            if Decimal(order.snapshot['total']['gross']['amount'])!=order.expected_total:raise DomainError(ErrorCode.CONFLICT,'amount')
             row.status='HELD';row.recorded_by=user
         elif action in ('BUYER_COMPLETE','SELLER_COMPLETE'):
             if row.status!='HELD' or unresolved:raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
             if action=='BUYER_COMPLETE':
                 if user.pk!=order.user_id:raise DomainError(ErrorCode.AUTH_FORBIDDEN)
                 if row.buyer_completed:raise DomainError(ErrorCode.CONFLICT)
-                entitlements=list(order.seller_entitlements.all())
+                entitlements=list(selected)
                 if not entitlements or any(not SellerOrderWork.objects.filter(entitlement=e,mode='MANUAL',status='HANDED_OVER',shipment__status='DELIVERED').exists() for e in entitlements):
                     raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
+                if row.allocation_id:
+                    from .shop_receipts import shipment_for,record_locked
+                    entitlement=entitlements[0];shipment=shipment_for(entitlement)
+                    record_locked(user,entitlement,ref,shipment.pk,shipment.revision)
                 row.buyer_completed=True
             else:
-                entitlement=order.seller_entitlements.filter(seller=user,store__owner=user,store__is_suspended=False).first()
+                entitlement=selected.filter(seller=user,store__owner=user,store__is_suspended=False).first()
                 if user.role not in ('SELLER','ADMIN') or entitlement is None:raise DomainError(ErrorCode.AUTH_FORBIDDEN)
                 if not SellerOrderWork.objects.filter(entitlement=entitlement,mode='MANUAL',status='HANDED_OVER').exists():raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
                 if row.seller_confirmations.filter(entitlement=entitlement).exists():raise DomainError(ErrorCode.CONFLICT)
                 SellerObligationConfirmation.objects.create(funds=row,entitlement=entitlement,actor=user)
         elif action=='AUTHORIZE_RELEASE':
-            if order.snapshot['is_paid'] or Decimal(order.snapshot['total_charged']['amount'])!=0 or Decimal(order.snapshot['total']['gross']['amount'])!=row.amount:
+            if order.snapshot['is_paid'] or Decimal(order.snapshot['total_charged']['amount'])!=0 or Decimal(order.snapshot['total']['gross']['amount'])!=order.expected_total:
                 raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
-            ids=set(order.seller_entitlements.values_list('pk',flat=True))
+            ids=set(selected.values_list('pk',flat=True))
             confirmed=set(row.seller_confirmations.values_list('entitlement_id',flat=True))
-            if row.status!='HELD' or unresolved or not row.buyer_completed or not ids or ids!=confirmed or order.snapshot['status']=='CANCELED':raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
+            from .shop_receipts import receipt_for
+            buyer_done=row.buyer_completed or bool(row.allocation_id and receipt_for(order,store_id,order.user_id))
+            if row.status!='HELD' or unresolved or not buyer_done or not ids or ids!=confirmed or order.snapshot['status']=='CANCELED':raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
             # A whole-order amount cannot be paid to multiple stores without allocation accounting.
-            if len(ids)!=1:raise DomainError(ErrorCode.FEATURE_UNAVAILABLE)
+            if len(ids)!=1:raise DomainError(ErrorCode.ORDER_SHOP_ALLOCATION_REQUIRED)
             row.status='RELEASE_READY'
         elif action=='AUTHORIZE_REFUND':
             if row.status!='HELD' or active_cases(order) or order.snapshot['status']!='CANCELED':raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
@@ -319,13 +389,13 @@ def funds_action(request,order_id,client_reference,expected_revision,action,oper
         else:
             expected='RELEASE_READY' if action=='RECORD_PAYOUT' else 'REFUND_READY'
             if row.status!=expected or unresolved:raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
-            if action=='RECORD_PAYOUT' and (order.snapshot['status']=='CANCELED' or order.snapshot['is_paid'] or Decimal(order.snapshot['total_charged']['amount'])!=0 or Decimal(order.snapshot['total']['gross']['amount'])!=row.amount):
+            if action=='RECORD_PAYOUT' and (order.snapshot['status']=='CANCELED' or order.snapshot['is_paid'] or Decimal(order.snapshot['total_charged']['amount'])!=0 or Decimal(order.snapshot['total']['gross']['amount'])!=order.expected_total):
                 raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
             if action=='RECORD_REFUND' and order.snapshot['status']!='CANCELED':raise DomainError(ErrorCode.ORDER_GOVERNANCE_STATE)
             if row.recorded_by_id==user.pk:raise DomainError(ErrorCode.AUTH_FORBIDDEN)
             row.status='PAID_OUT' if action=='RECORD_PAYOUT' else 'REFUNDED'
         row.revision+=1;row.save(update_fields=['status','revision','recorded_by','buyer_completed'])
-        append(order,user,ref,hashed,action,evidence=proof)
+        append(order,user,ref,hashed,action,evidence=proof,funds=row)
         return funds_projection(row,user),True
 
 
@@ -341,10 +411,13 @@ def event_page(rows,user,staff=False,before_id=None):
     return [event_projection(row,user,staff) for row in rows.select_related('placement').order_by('-id')[:config()['page_size']]]
 
 
-def funds_history(request,order_id,staff=False,before_id=None):
+def funds_history(request,order_id,staff=False,before_id=None,allocation_id=None):
     user=actor(request,'manage_held_order_funds' if staff else None)
     order=scoped_order(user,order_id,staff=staff)
-    return event_page(order.governance_events.filter(complaint__isnull=True),user,staff,before_id)
+    funds=select_funds(order,user,allocation_id)
+    rows=order.governance_events.filter(complaint__isnull=True)
+    if order.shop_allocations.exists():rows=rows.filter(funds=funds)
+    return event_page(rows,user,staff,before_id)
 
 
 def complaint_messages(request,id,before_id=None):

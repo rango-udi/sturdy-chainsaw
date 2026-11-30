@@ -117,7 +117,8 @@ class CommentVersion(models.Model):
 class ProductReview(models.Model):
     """Immutable rating of one product in one receipt-confirmed purchase."""
     placement = models.ForeignKey('commerce.OrderPlacement',on_delete=models.PROTECT)
-    receipt = models.ForeignKey('commerce.OrderReceiptConfirmation',on_delete=models.PROTECT)
+    receipt = models.ForeignKey('commerce.OrderReceiptConfirmation',on_delete=models.PROTECT,null=True)
+    shop_receipt = models.ForeignKey('commerce.OrderShopReceipt',on_delete=models.PROTECT,null=True)
     author = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
     product_id = models.CharField(max_length=255)
     entitlement = models.ForeignKey('commerce.OrderSellerEntitlement',null=True,on_delete=models.PROTECT)
@@ -132,7 +133,8 @@ class ProductReview(models.Model):
     class Meta:
         permissions = [('view_product_reviews','View product review moderation queues and audit'),
                        ('moderate_product_reviews','Hide or restore product reviews and seller responses')]
-        constraints = [models.CheckConstraint(condition=models.Q(revision__gte=1),name='product_review_revision_valid'),
+        constraints = [models.CheckConstraint(condition=(models.Q(receipt__isnull=False,shop_receipt__isnull=True)|models.Q(receipt__isnull=True,shop_receipt__isnull=False)),name='product_review_receipt_source'),
+            models.CheckConstraint(condition=models.Q(revision__gte=1),name='product_review_revision_valid'),
             models.UniqueConstraint(fields=['placement','product_id'],name='purchase_product_review_once'),
             models.UniqueConstraint(fields=['author','client_reference'],name='purchase_product_review_nonce'),
             models.CheckConstraint(condition=models.Q(stars__gte=1,stars__lte=5),name='purchase_product_stars')]

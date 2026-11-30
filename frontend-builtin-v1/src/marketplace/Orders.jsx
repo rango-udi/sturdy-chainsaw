@@ -84,6 +84,8 @@ export function OrderDetail({ id }) {
   const agreements = useResource(() => api.agreements(id), [id]);
   const parties = useResource(() => api.participants(id), [id]);
   const sellerDelivery = useResource(() => api.sellerDelivery(id), [id]);
+  const shops = useResource(() => api.shopPurchases(id), [id]);
+  const [receiptShop,setReceiptShop] = useState(null);
   const progress = useResource(() => api.sellerProgress(id), [id]);
   const [dialog, setDialog] = useState("");
   const [busy, setBusy] = useState(false);
@@ -100,6 +102,8 @@ export function OrderDetail({ id }) {
       delivery.reload();
       agreements.reload();
       progress.reload();
+      shops.reload();
+      setReceiptShop(null);
     } catch (e) {
       setError(e);
     } finally {
@@ -147,6 +151,7 @@ export function OrderDetail({ id }) {
                     ]}
                   />
                 </Card>
+                <Card title="Progress and payment by shop"><Resource resource={shops}>{items=>items.map(shop=><article key={shop.storeId}><h4>{shop.storeName}</h4><p>{shop.amount ? money(shop.amount) : "Legacy order: no shop allocation recorded"}</p><p>Preparation: {shop.preparationStatus || "Awaiting seller"} · Delivery: {shop.deliveryStatus || "Awaiting handover"}</p><p>Payment: {shop.walletPayment?.status || shop.heldFunds?.status || shop.paymentMethod}</p>{shop.receipt?.confirmed ? <p>Receipt confirmed {date(shop.receipt.confirmedAt)}</p> : shop.allocationId && shop.deliveryStatus === "DELIVERED" && <Button disabled={busy} onClick={()=>{setReceiptShop(shop);setDialog("shop-receipt");}}>Confirm received from {shop.storeName}</Button>}</article>)}</Resource></Card>
                 <Card title="Seller preparation">
                   <Resource
                     resource={progress}
@@ -358,8 +363,8 @@ export function OrderDetail({ id }) {
               title={
                 dialog === "cancel"
                   ? "Request cancellation"
-                  : dialog === "receipt"
-                    ? "Confirm receipt"
+                  : dialog === "receipt" || dialog === "shop-receipt"
+                    ? "Confirm receipt" + (dialog === "shop-receipt" ? " from " + receiptShop.storeName : "")
                     : "Get help with your order"
               }
               open={!!dialog}
@@ -381,6 +386,8 @@ export function OrderDetail({ id }) {
                           received: true,
                           clientReference: crypto.randomUUID(),
                         })
+                      : dialog === "shop-receipt"
+                        ? api.confirmShopReceipt({entitlementId:receiptShop.entitlementId,expectedShipmentRevision:receiptShop.shipmentRevision,received:true,clientReference:crypto.randomUUID()})
                       : dialog === "cancel"
                         ? api.requestCancellation({
                             orderId: id,
@@ -401,7 +408,7 @@ export function OrderDetail({ id }) {
                   )
                 }
               >
-                {dialog === "receipt" ? (
+                {dialog === "receipt" || dialog === "shop-receipt" ? (
                   <Form.Item
                     name="received"
                     valuePropName="checked"

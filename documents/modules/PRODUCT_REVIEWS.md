@@ -2,6 +2,8 @@
 
 # Đánh giá sản phẩm sau mua
 
+Mua nhiều shop dùng [MULTI_SHOP_PURCHASES](MULTI_SHOP_PURCHASES.md): báo giá được đồng ý, khoản thanh toán và receipt theo từng shop; một shop giao xong không xác nhận thay toàn đơn.
+
 ## Phạm vi và dữ liệu mua hàng
 
 Người mua đánh giá một sản phẩm sau khi đã xác nhận nhận đơn. Mỗi sản phẩm trong mỗi đơn có một đánh giá; mua lại trong đơn khác được đánh giá riêng. Điểm và nội dung đã gửi không có API sửa. Đây là đánh giá sản phẩm, khác [đánh giá người bán](SELLER_REVIEWS.md) và [bình luận sản phẩm](PRODUCT_COMMENTS.md). Cả bootstrap và fuzcake dùng cùng backend; tên bảng lịch sử trong app fuzcake không giới hạn chức năng vào dữ liệu fuzcake.

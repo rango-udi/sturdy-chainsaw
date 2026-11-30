@@ -121,8 +121,9 @@ def project(order):
     if sandbox_view['availability'] in ('UNCONFIGURED','SCAN_LIMIT','INVALID_DATA'):attention.append('SANDBOX_DATA_UNAVAILABLE')
     from .models import WalletOrderPayment
     from .wallet_payments import project as wallet_project
-    wallet=WalletOrderPayment.objects.filter(placement=order).first()
-    return dict(wallet_credit=wallet_project(wallet) if wallet else None,order_id=order.pk,placement_state=order.state,original_total=dict(amount=format(order.expected_total,'f'),currency=order.currency),
+    wallets=list(WalletOrderPayment.objects.filter(placement=order).order_by('pk'))
+    wallet=wallets[0] if len(wallets)==1 else None
+    return dict(wallet_allocations=[wallet_project(row) for row in wallets],wallet_credit=wallet_project(wallet) if wallet else None,order_id=order.pk,placement_state=order.state,original_total=dict(amount=format(order.expected_total,'f'),currency=order.currency),
         source='OWNER_PAYMENT_OVERVIEW',as_of=now,native=native_view,cod_cash=cash_view,vnpay_sandbox=sandbox_view,
         requires_review=bool(review),review_reasons=review,attention_reasons=attention,
         refresh_recommended=native_view['availability']!='AVAILABLE' or posting_state in ('SUBMITTING','UNKNOWN') or (posting_state=='CONFIRMED' and not cash_view.get('posting_matches_observation')))

@@ -132,6 +132,8 @@ class OrderQuery(graphene.ObjectType):
 
 class PlaceMyCodOrder(graphene.Mutation):
     class Arguments:
+        multi_shop_digest=graphene.String()
+        multi_shop_accepted=graphene.Boolean()
         client_reference=graphene.UUID(required=True)
         expected_updated_at=graphene.DateTime(required=True)
         expected_total=graphene.Decimal(required=True)

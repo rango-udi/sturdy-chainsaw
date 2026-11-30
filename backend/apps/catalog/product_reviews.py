@@ -178,17 +178,22 @@ def eligibility(request,order_id):
     user=actor(request);orders.history_gate();gate()
     row=OrderPlacement.objects.filter(pk=identifier(order_id,'orderId'),user=user,state__in=orders.CREATED).first()
     if row is None:raise DomainError(ErrorCode.NOT_FOUND,'orderId')
-    receipt=OrderReceiptConfirmation.objects.filter(placement=row,confirmed_by=user).first()
-    if receipt is None:return dict(items=[],deadline=None,expired=False,receipt_required=True)
-    deadline=receipt.confirmed_at+timedelta(days=receipt.review_window_days)
+    from apps.commerce.shop_receipts import receipt_for
     reviewed=set(Review.objects.filter(placement=row).values_list('product_id',flat=True))
     choices=purchase_choices(row,user)
     from .models import ManagedProduct
-    # A current label helps buyers recognize an item; it is never purchase or
-    # seller proof and cannot add eligibility or reassign an existing review.
     names=dict(ManagedProduct.objects.filter(saleor_id__in=choices).values_list('saleor_id','name'))
-    return dict(items=[dict(product_id=p,product_name=names.get(p) or 'Product in this purchase',reviewed=p in reviewed)
-        for p in choices],deadline=deadline,expired=timezone.now()>deadline,receipt_required=False)
+    items=[]
+    for product,ent in choices.items():
+        receipt=receipt_for(row,ent.store_id,user.pk)
+        if receipt is None:continue
+        deadline=receipt.confirmed_at+timedelta(days=receipt.review_window_days)
+        items.append(dict(product_id=product,product_name=names.get(product) or 'Product in this purchase',
+            reviewed=product in reviewed,deadline=deadline,expired=timezone.now()>deadline))
+    # Legacy aggregate fields remain usable; each shop's actual receipt controls
+    # its own window and the selected product must use the item deadline.
+    return dict(items=items,deadline=max((i['deadline'] for i in items),default=None),
+        expired=bool(items) and all(i['expired'] for i in items),receipt_required=not items)
 
 
 def replay(user,ref,hashed,side):
@@ -219,14 +224,18 @@ def create(request,order_id,product,stars,body,client_reference):
     if len(body)>config()['body_max_length']:raise DomainError(ErrorCode.VALIDATION_INVALID,'body')
     order=OrderPlacement.objects.select_for_update().filter(pk=id,user=user,state__in=orders.CREATED).first()
     if order is None:raise DomainError(ErrorCode.NOT_FOUND,'orderId')
-    receipt=OrderReceiptConfirmation.objects.filter(placement=order,confirmed_by=user).first()
-    if receipt is None:raise DomainError(ErrorCode.REVIEW_INELIGIBLE,'orderId','Confirm that you received this order before reviewing its products.')
-    if timezone.now()>receipt.confirmed_at+timedelta(days=receipt.review_window_days):
-        raise DomainError(ErrorCode.REVIEW_STATE,'orderId','The review period for this purchase has ended.')
+    if not OrderReceiptConfirmation.objects.filter(placement=order,confirmed_by=user).exists() and not order.seller_entitlements.filter(buyer_receipt__confirmed_by=user).exists():
+        raise DomainError(ErrorCode.REVIEW_INELIGIBLE,'orderId')
     ent=purchase_choices(order,user).get(product)
     if ent is None:raise DomainError(ErrorCode.AUTH_FORBIDDEN,'productId','This product is not eligible for a review from this purchase.')
+    from apps.commerce.shop_receipts import receipt_for
+    from apps.commerce.models import OrderShopReceipt
+    receipt=receipt_for(order,ent.store_id,user.pk)
+    if receipt is None:raise DomainError(ErrorCode.REVIEW_INELIGIBLE,'orderId','Confirm that you received this shop delivery before reviewing its products.')
+    if timezone.now()>receipt.confirmed_at+timedelta(days=receipt.review_window_days):
+        raise DomainError(ErrorCode.REVIEW_STATE,'orderId','The review period for this purchase has ended.')
     if Review.objects.filter(placement=order,product_id=product).exists():raise DomainError(ErrorCode.CONFLICT,'productId','You already reviewed this product for this purchase.')
-    row=Review.objects.create(placement=order,receipt=receipt,entitlement=ent,author=user,product_id=product,client_reference=ref,stars=stars,body=body)
+    row=Review.objects.create(placement=order,receipt=None if isinstance(receipt,OrderShopReceipt) else receipt,shop_receipt=receipt if isinstance(receipt,OrderShopReceipt) else None,entitlement=ent,author=user,product_id=product,client_reference=ref,stars=stars,body=body)
     append(row,user,ref,hashed,'CREATED')
     return project(row,user),True
 

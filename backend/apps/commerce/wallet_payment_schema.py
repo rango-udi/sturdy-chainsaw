@@ -73,12 +73,14 @@ class WalletPaymentQuery(graphene.ObjectType):
     def resolve_my_wallet_order_payment(root,info,order_id):
         user=service.actor(info.context)
         row=orders.owned(info.context,id=order_id)
-        payment=service.scoped(user,'buyer').filter(placement=row).first()
-        return service.project(payment) if payment else None
+        payments=list(service.scoped(user,'buyer').filter(placement=row).order_by('pk')[:2])
+        return service.project(payments[0]) if len(payments)==1 else None
 
 
 class PlaceMyWalletOrder(graphene.Mutation):
     class Arguments:
+        multi_shop_digest=graphene.String()
+        multi_shop_accepted=graphene.Boolean()
         auction_offer_id=graphene.UUID()
         client_reference=graphene.UUID(required=True)
         expected_updated_at=graphene.DateTime(required=True)

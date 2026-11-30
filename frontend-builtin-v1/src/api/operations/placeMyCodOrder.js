@@ -4,13 +4,15 @@
 import { graphql } from '../client.js';
 
 export const document = /* GraphQL */ `
-mutation PlaceMyCodOrder($acceptedTerms: Boolean!, $clientReference: UUID!, $currency: String!, $expectedTotal: Decimal!, $expectedUpdatedAt: DateTime!, $termsVersion: String!) {
+mutation PlaceMyCodOrder($acceptedTerms: Boolean!, $clientReference: UUID!, $currency: String!, $expectedTotal: Decimal!, $expectedUpdatedAt: DateTime!, $multiShopAccepted: Boolean, $multiShopDigest: String, $termsVersion: String!) {
   placeMyCodOrder(
     acceptedTerms: $acceptedTerms
     clientReference: $clientReference
     currency: $currency
     expectedTotal: $expectedTotal
     expectedUpdatedAt: $expectedUpdatedAt
+    multiShopAccepted: $multiShopAccepted
+    multiShopDigest: $multiShopDigest
     termsVersion: $termsVersion
   ) {
     ok
@@ -196,6 +198,28 @@ const metadata = {
       "hasDefault": false,
       "description": "",
       "scalar": "DateTime",
+      "json": false,
+      "options": []
+    },
+    {
+      "name": "multiShopAccepted",
+      "type": "Boolean",
+      "required": false,
+      "default": null,
+      "hasDefault": false,
+      "description": "",
+      "scalar": "Boolean",
+      "json": false,
+      "options": []
+    },
+    {
+      "name": "multiShopDigest",
+      "type": "String",
+      "required": false,
+      "default": null,
+      "hasDefault": false,
+      "description": "",
+      "scalar": "String",
       "json": false,
       "options": []
     },

@@ -2121,6 +2121,17 @@ Bounded category connection; root and child levels are fetched explicitly.
 | `receipt` | `BuyerOrderReceipt` | — |  |
 | `errors` | `[IssueType!]!` | — |  |
 
+## ConfirmOrderShopReceipt
+
+
+
+| Field | Type | Default for input | Description |
+|---|---|---|---|
+| `ok` | `Boolean!` | — |  |
+| `recorded` | `Boolean!` | — |  |
+| `receipt` | `ShopReceipt` | — |  |
+| `errors` | `[IssueType!]!` | — |  |
+
 ## Date
 
 The `Date` scalar type represents a Date value as specified by [iso8601](https://en.wikipedia.org/wiki/ISO_8601).
@@ -3477,6 +3488,9 @@ The `GenericScalar` scalar type represents a generic GraphQL scalar value that c
 
 | Field | Type | Default for input | Description |
 |---|---|---|---|
+| `id` | `ID` | — |  |
+| `allocationId` | `ID` | — |  |
+| `storeId` | `ID` | — |  |
 | `orderId` | `ID!` | — |  |
 | `status` | `String!` | — |  |
 | `revision` | `Int!` | — |  |
@@ -3911,6 +3925,37 @@ Exact decimal amount and ISO currency from Saleor.
 | `amount` | `Decimal!` | — |  |
 | `currency` | `String!` | — |  |
 
+## MultiShopPolicy
+
+
+
+| Field | Type | Default for input | Description |
+|---|---|---|---|
+| `enabled` | `Boolean!` | — |  |
+| `maxShops` | `Int!` | — |  |
+| `quoteMinutes` | `Int!` | — |  |
+| `termsVersion` | `String!` | — |  |
+| `instructions` | `String!` | — |  |
+| `currencies` | `[String!]!` | — |  |
+| `allocationMethod` | `String!` | — |  |
+
+## MultiShopQuote
+
+
+
+| Field | Type | Default for input | Description |
+|---|---|---|---|
+| `paymentMethod` | `String!` | — |  |
+| `expectedUpdatedAt` | `DateTime!` | — |  |
+| `currency` | `String!` | — |  |
+| `total` | `Money!` | — |  |
+| `termsVersion` | `String!` | — |  |
+| `instructions` | `String!` | — |  |
+| `allocationMethod` | `String!` | — |  |
+| `quoteDigest` | `String!` | — |  |
+| `expiresAt` | `DateTime!` | — |  |
+| `shops` | `[ShopQuotePart!]!` | — |  |
+
 ## MyProductReviewPage
 
 
@@ -4217,12 +4262,36 @@ Exact decimal amount and ISO currency from Saleor.
 | `quantity` | `Int!` | — |  |
 | `shippingRequired` | `Boolean!` | — |  |
 
+## OrderShopPurchase
+
+
+
+| Field | Type | Default for input | Description |
+|---|---|---|---|
+| `orderId` | `ID!` | — |  |
+| `allocationId` | `ID` | — |  |
+| `entitlementId` | `ID` | — |  |
+| `storeId` | `ID!` | — |  |
+| `storeName` | `String!` | — |  |
+| `currency` | `String!` | — |  |
+| `amount` | `Money` | — |  |
+| `allocationSource` | `String!` | — |  |
+| `paymentMethod` | `String!` | — |  |
+| `placementState` | `String!` | — |  |
+| `preparationStatus` | `String` | — |  |
+| `deliveryStatus` | `String` | — |  |
+| `shipmentRevision` | `Int` | — |  |
+| `receipt` | `ShopReceipt` | — |  |
+| `walletPayment` | `WalletOrderPaymentView` | — |  |
+| `heldFunds` | `HeldOrderFunds` | — |  |
+
 ## OwnerPaymentOverview
 
 
 
 | Field | Type | Default for input | Description |
 |---|---|---|---|
+| `walletAllocations` | `[WalletOrderPaymentView!]` | — |  |
 | `walletCredit` | `WalletOrderPaymentView` | — |  |
 | `orderId` | `ID!` | — |  |
 | `placementState` | `String!` | — |  |
@@ -5269,6 +5338,8 @@ Expected failures return issues; successful commands return ok=true.
 | `productId` | `ID!` | — |  |
 | `productName` | `String!` | — |  |
 | `reviewed` | `Boolean!` | — |  |
+| `deadline` | `DateTime` | — |  |
+| `expired` | `Boolean` | — |  |
 
 ## ReviewableStore
 
@@ -5739,6 +5810,38 @@ Actual operator timeline with role-restricted audit references.
 | `changed` | `Boolean!` | — |  |
 | `shipment` | `ShipmentRecord` | — |  |
 | `errors` | `[IssueType!]!` | — |  |
+
+## ShopQuotePart
+
+
+
+| Field | Type | Default for input | Description |
+|---|---|---|---|
+| `storeId` | `ID!` | — |  |
+| `storeName` | `String!` | — |  |
+| `quantity` | `Int!` | — |  |
+| `amount` | `Money!` | — |  |
+| `merchandise` | `Money!` | — |  |
+| `originalGross` | `Money!` | — |  |
+| `adjustment` | `Money!` | — |  |
+| `nativeShipping` | `Money!` | — |  |
+| `deliveryName` | `String!` | — |  |
+| `feePayer` | `String!` | — |  |
+
+## ShopReceipt
+
+
+
+| Field | Type | Default for input | Description |
+|---|---|---|---|
+| `orderId` | `ID!` | — |  |
+| `entitlementId` | `ID!` | — |  |
+| `storeId` | `ID!` | — |  |
+| `confirmed` | `Boolean!` | — |  |
+| `confirmedAt` | `DateTime` | — |  |
+| `shipmentRevision` | `Int` | — |  |
+| `reviewWindowDays` | `Int` | — |  |
+| `source` | `String!` | — |  |
 
 ## StartVnpaySandboxPayment
 

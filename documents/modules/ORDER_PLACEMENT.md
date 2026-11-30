@@ -6,6 +6,8 @@ Module `apps.commerce.orders` nối [CHECKOUT_PREPARATION](CHECKOUT_PREPARATION.
 
 Backend dùng `orderCreateFromCheckout` bằng app server riêng, không `checkoutComplete`, không tạo order bằng ORM Saleor và không dùng quyền catalog để ghi đơn. [Tài liệu Saleor](https://docs.saleor.io/api-reference/orders/mutations/order-create-from-checkout) mô tả operation app này; [API walkthrough](https://docs.saleor.io/quickstart/api) minh họa tạo order bỏ qua bước payment. Tài liệu online có thể khác patch; operation/variables của module theo [SDL Saleor 3.23.44 được pin](../../backend/apps/catalog/tests/fixtures/saleor-3.23.44.graphql).
 
+Mua nhiều shop dùng [MULTI_SHOP_PURCHASES](MULTI_SHOP_PURCHASES.md): báo giá được đồng ý, khoản thanh toán và receipt theo từng shop; một shop giao xong không xác nhận thay toàn đơn.
+
 ## Điều kiện và ranh giới
 
 Caller dùng session fuzzy-pancake đang hoạt động; owner và checkout ID lấy từ CartLink, không từ input. Phải có giỏ còn hiệu lực, có sản phẩm, cần shipping, email, shipping/billing address, delivery option và không có preparation issue. `detailsComplete` vẫn không thay native validation: Saleor kiểm tra stock/địa chỉ/shipping/thuế lúc tạo đơn.
@@ -277,7 +279,7 @@ Native order-line selection thêm variant/product IDs chỉ ở server để ch�
 
 ## Cancellation inquiries
 
-[ORDER_CANCELLATIONS](ORDER_CANCELLATIONS.md) thêm customer/seller inquiries, native read-only reconciliation và lệnh hủy COD chưa thanh toán, có quyền/cổng thực thi tách biệt và durable one-attempt latch. Không xóa pending/UNKNOWN placement intent, giải phóng giỏ hoặc gọi refund. Seller discovery chỉ dùng historical entitlement, không trả customer PII; seller inquiry chỉ được admin thực thi khi có quyền/cổng seller bổ sung và chứng minh toàn bộ đơn thuộc đúng shop, không cho phép hủy toàn order nhiều shop.
+[ORDER_CANCELLATIONS](ORDER_CANCELLATIONS.md) thêm customer/seller inquiries, native read-only reconciliation và lệnh hủy COD chưa thanh toán, có quyền/cổng thực thi tách biệt và durable one-attempt latch. Không xóa pending/UNKNOWN placement intent, giải phóng giỏ hoặc gọi refund. Seller discovery chỉ dùng historical entitlement, không trả customer PII; seller inquiry cần quyền/cổng seller bổ sung. Legacy yêu cầu toàn đơn thuộc đúng shop; đơn có phân bổ nhiều shop chỉ hủy toàn đơn sau mọi bên đồng ý theo [MULTI_SHOP_PURCHASES](MULTI_SHOP_PURCHASES.md).
 
 ## Reporting observations
 
@@ -294,7 +296,7 @@ Native-proven entitlements giữ thêm nullable current line facts theo updatedA
 ## Held-transfer placement and payment method
 
 `placeMyHeldTransferOrder` dùng cùng req arguments với placeMyCodOrder, nhưng paymentMethod=HELD_TRANSFER,
-metadata tương ứng và instructions từ order_governance policy. Chỉ một shop với full historical line mapping;
+metadata tương ứng và instructions từ order_governance policy. Một shop hoặc nhiều shop với quote/consent và full historical line mapping theo [MULTI_SHOP_PURCHASES](MULTI_SHOP_PURCHASES.md);
 intent và AWAITING_PAYMENT ledger lưu trước native create. COD digest/retry giữ tương thích.
 BuyerOrder/BuyerOrderSummary có paymentMethod. Không dùng lựa chọn phương thức làm bằng chứng đã thanh toán.
 Contract [HELD_TRANSFERS](HELD_TRANSFERS.md), [COD_COLLECTIONS](COD_COLLECTIONS.md),

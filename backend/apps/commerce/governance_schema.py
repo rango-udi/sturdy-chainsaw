@@ -35,6 +35,9 @@ class Complaint(graphene.ObjectType):
 
 
 class HeldOrderFunds(graphene.ObjectType):
+    id=graphene.ID()
+    allocation_id=graphene.ID()
+    store_id=graphene.ID()
     order_id=graphene.ID(required=True)
     status=graphene.String(required=True)
     revision=graphene.Int(required=True)
@@ -80,8 +83,8 @@ class GovernanceQuery(graphene.ObjectType):
     @staticmethod
     def resolve_my_order_participants(root,info,**values):return service.participants(info.context,**values)
 
-    my_held_order_funds_history=graphene.List(graphene.NonNull(GovernanceEvent),order_id=graphene.ID(required=True),before_id=graphene.ID(),required=True)
-    admin_held_order_funds_history=graphene.List(graphene.NonNull(GovernanceEvent),order_id=graphene.ID(required=True),before_id=graphene.ID(),required=True)
+    my_held_order_funds_history=graphene.List(graphene.NonNull(GovernanceEvent),order_id=graphene.ID(required=True),allocation_id=graphene.ID(),before_id=graphene.ID(),required=True)
+    admin_held_order_funds_history=graphene.List(graphene.NonNull(GovernanceEvent),order_id=graphene.ID(required=True),allocation_id=graphene.ID(),before_id=graphene.ID(),required=True)
     order_complaint_messages=graphene.List(graphene.NonNull(GovernanceEvent),id=graphene.ID(required=True),before_id=graphene.ID(),required=True)
     @staticmethod
     def resolve_my_held_order_funds_history(root,info,**values):return service.funds_history(info.context,**values)
@@ -94,8 +97,8 @@ class GovernanceQuery(graphene.ObjectType):
     my_order_cancellation_agreements=graphene.List(graphene.NonNull(CancellationAgreement),order_id=graphene.ID(required=True),before_id=graphene.ID(),required=True)
     my_order_complaints=graphene.List(graphene.NonNull(Complaint),order_id=graphene.ID(required=True),before_id=graphene.ID(),required=True)
     admin_order_complaints=graphene.List(graphene.NonNull(Complaint),order_id=graphene.ID(required=True),before_id=graphene.ID(),required=True)
-    my_held_order_funds=graphene.Field(HeldOrderFunds,order_id=graphene.ID(required=True))
-    admin_held_order_funds=graphene.Field(HeldOrderFunds,order_id=graphene.ID(required=True))
+    my_held_order_funds=graphene.Field(HeldOrderFunds,order_id=graphene.ID(required=True),allocation_id=graphene.ID())
+    admin_held_order_funds=graphene.Field(HeldOrderFunds,order_id=graphene.ID(required=True),allocation_id=graphene.ID())
     @staticmethod
     def resolve_order_governance_policy(root,info):return service.config()
     @staticmethod
@@ -178,6 +181,7 @@ class MessageComplaint(graphene.Mutation):
 
 class ActOnHeldFunds(graphene.Mutation):
     class Arguments:
+        allocation_id=graphene.ID()
         order_id=graphene.ID(required=True)
         client_reference=graphene.UUID(required=True)
         expected_revision=graphene.Int(required=True)
@@ -196,6 +200,8 @@ class ActOnHeldFunds(graphene.Mutation):
 
 class PlaceHeldTransferOrder(graphene.Mutation):
     class Arguments:
+        multi_shop_digest=graphene.String()
+        multi_shop_accepted=graphene.Boolean()
         client_reference=graphene.UUID(required=True)
         expected_updated_at=graphene.DateTime(required=True)
         expected_total=graphene.Decimal(required=True)

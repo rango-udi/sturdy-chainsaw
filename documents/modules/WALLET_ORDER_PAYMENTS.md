@@ -4,11 +4,11 @@
 
 ## Phạm vi và nguồn tiền
 
-Luồng này phục vụ đơn của một gian hàng, trả bằng credit VND đã có trong ví fuzcake. Buyer và seller phải có ví được cấp trong namespace persona fuzcake; không tự mở ví, tạo số dư hoặc ký điều khoản cho tài khoản chưa có ví. Backend bootstrap và fuzcake dùng chung source; bootstrap mặc định tắt chức năng credit này. Các module chuyển khoản do operator ghi nhận và COD vẫn độc lập.
+Luồng này phục vụ đơn một shop hoặc nhiều shop với báo giá phân bổ đã đồng ý, trả bằng credit VND đã có trong ví fuzcake. Buyer và seller phải có ví được cấp trong namespace persona fuzcake; không tự mở ví, tạo số dư hoặc ký điều khoản cho tài khoản chưa có ví. Backend bootstrap và fuzcake dùng chung source; bootstrap mặc định tắt chức năng credit này. Các module chuyển khoản do operator ghi nhận và COD vẫn độc lập.
 
 `paymentMethod=FUZCAKE_WALLET`, `source=FUZCAKE_WALLET`, `testCredit=true` và `nativePaymentCreated=false` cho biết đây là credit thử nghiệm. Không gọi ngân hàng, PSP hoặc Saleor transactionCreate; không đặt native isPaid=true. Native order được tạo qua Saleor với metadata phương thức riêng, theo cùng ràng buộc checkout/channel/product/quantity. Một native order chưa paid không có nghĩa credit fuzcake chưa được giữ hoặc chưa được chuyển; đọc nguồn wallet riêng trong payment overview.
 
-Chỉ hỗ trợ tổng đơn VND nguyên, lớn hơn 0, trong giới hạn cấu hình và mọi dòng đều có mapping đúng một shop. Không mua từ shop của chính mình. Đơn nhiều shop, chia tiền từng dòng, hoàn một phần, đổi trả sau bàn giao, hoa hồng và ví/provider thực tế có hợp đồng riêng; không tự gộp các khoản đó vào số dư credit. Phí carrier ngoài checkout vẫn trả theo phương án giao hàng đã thống nhất, không trừ thêm vào ví bằng một input phí tùy ý.
+Chỉ hỗ trợ tổng đơn VND nguyên, lớn hơn 0, trong giới hạn cấu hình và mọi dòng đều có mapping shop đầy đủ. Không mua từ shop của chính mình. Đơn nhiều shop dùng [MULTI_SHOP_PURCHASES](MULTI_SHOP_PURCHASES.md), với khoản giữ/receipt/giải ngân riêng cho từng shop. Hoàn một phần, đổi trả sau bàn giao, hoa hồng và ví/provider thực tế có hợp đồng riêng; không tự gộp các khoản đó vào số dư credit. Phí carrier ngoài checkout vẫn trả theo phương án giao hàng đã thống nhất, không trừ thêm vào ví bằng một input phí tùy ý.
 
 ## Từ đặt đơn đến giữ credit
 

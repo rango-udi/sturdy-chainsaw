@@ -176,7 +176,8 @@ def finish(placement):
         return
     auction = Auction.objects.select_for_update().get(pk=binding.offer.auction_id)
     offer = Offer.objects.select_for_update().get(pk=binding.offer_id)
-    payment = placement.wallet_payment
+    from apps.commerce.models import WalletOrderPayment
+    payment = WalletOrderPayment.objects.get(placement=placement)
     if payment.status != 'HELD' or offer.status == 'ORDERED':
         return
     # Seller entitlement proof was checked by the existing wallet native_created path.
@@ -207,7 +208,7 @@ def cancellable_review(placement):
     return (placement.payment_method=='FUZCAKE_WALLET' and placement.state=='CREATED_REVIEW_REQUIRED'
         and bool(placement.attention_reasons)
         and set(placement.attention_reasons)<={'TOTAL_CHANGED','ORDER_NOT_UNCONFIRMED'}
-        and Binding.objects.filter(placement=placement,active=True,placement__wallet_payment__status='RESERVED').exists())
+        and Binding.objects.filter(placement=placement,active=True,placement__wallet_payments__status='RESERVED').exists())
 
 
 def refundable_reservation(placement,payment):

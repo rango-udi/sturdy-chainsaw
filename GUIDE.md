@@ -8,7 +8,7 @@
 
 Bắt đầu theo [QUICK_START](QUICK_START.md), kiểm tra toàn bộ địa chỉ/process tại [SERVICE_URLS](documents/SERVICE_URLS.md), quản lý vòng đời bằng [SCRIPTS](SCRIPTS.md). Cổng host do Docker cấp; không đoán 5173 hoặc 8000. Các dịch vụ web mặc định bind loopback.
 
-Xem [FUZCAKE](documents/FUZCAKE.md) trước khi tạo dữ liệu: catalog có importer và cần truy cập publisher; backend ví hỗ trợ mua đơn một shop và đấu giá credit theo hợp đồng, còn giao diện điều phối carrier có phạm vi riêng. Đọc [phạm vi backend phân phối](documents/BACKEND_DISTRIBUTION.md) trước khi chọn phương thức thanh toán. Bootstrap không seed và không tự xóa dữ liệu cũ; khi chuyển môi trường từng dùng fuzcake sang sử dụng thật, đặt FUZCAKE_ENABLED=false và đối soát dữ liệu trước khi nhận giao dịch.
+Xem [FUZCAKE](documents/FUZCAKE.md) trước khi tạo dữ liệu: catalog có importer và cần truy cập publisher; backend ví hỗ trợ mua đơn một hoặc nhiều shop và đấu giá credit theo hợp đồng, còn giao diện điều phối carrier có phạm vi riêng. Đọc [phạm vi backend phân phối](documents/BACKEND_DISTRIBUTION.md) trước khi chọn phương thức thanh toán. Bootstrap không seed và không tự xóa dữ liệu cũ; khi chuyển môi trường từng dùng fuzcake sang sử dụng thật, đặt FUZCAKE_ENABLED=false và đối soát dữ liệu trước khi nhận giao dịch.
 
 ## Tài khoản và nghiệp vụ
 

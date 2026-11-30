@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+[multi_shop]
+enabled = "POLICY_MULTI_SHOP_ENABLED"
+max_shops = "POLICY_MULTI_SHOP_MAX_SHOPS"
+quote_minutes = "POLICY_MULTI_SHOP_QUOTE_MINUTES"
+terms_version = "POLICY_MULTI_SHOP_TERMS_VERSION"
+instructions = "POLICY_MULTI_SHOP_INSTRUCTIONS"

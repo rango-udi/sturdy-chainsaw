@@ -35,7 +35,7 @@ def project(row):
 def eligible(request,order_id):
     try:
         row=service.eligibility(request,order_id)
-        return JsonResponse(dict(items=[dict(productId=r['product_id'],productName=r['product_name'],reviewed=r['reviewed']) for r in row['items']],
+        return JsonResponse(dict(items=[dict(productId=r['product_id'],productName=r['product_name'],reviewed=r['reviewed'],deadline=r['deadline'].isoformat(),expired=r['expired']) for r in row['items']],
             deadline=row['deadline'].isoformat() if row['deadline'] else None,expired=row['expired'],receiptRequired=row['receipt_required']))
     except DomainError as error:return failure(error)
 

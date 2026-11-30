@@ -20,6 +20,7 @@ import {
 import { paymentAvailable, placementBlockers } from "./placementReadiness";
 import { addressNames, initializeCheckout } from "./checkoutDefaults";
 import * as api from "../api/marketplace/cart";
+import {myFuzcakeWallet} from "../api/platform";
 import { listAddresses } from "../api/marketplace/account";
 import {
   useResource,
@@ -211,10 +212,26 @@ export function Checkout({ user, cartChanged }) {
   useEffect(() => {
     if (!r.data?.policy) return;
     setMethod(previous => paymentAvailable(previous, r.data.policy) ? previous :
-      ["COD", "HELD_TRANSFER"].find(value => paymentAvailable(value, r.data.policy)) || null);
+      ["COD", "HELD_TRANSFER", "FUZCAKE_WALLET"].find(value => paymentAvailable(value, r.data.policy)) || null);
+  }, [r.data?.policy]);
+  const [review, setReview] = useState(false);
+  const [shopQuote, setShopQuote] = useState(null);
+  const [shopAccepted, setShopAccepted] = useState(false);
+  const [wallet, setWallet] = useState(null);
+  useEffect(() => {
+    let active=true;
+    setShopQuote(null); setShopAccepted(false);
+    if (review && r.data?.policy?.multiShop?.enabled && r.data?.sellerDelivery?.groups?.length > 1) {
+      api.shopQuote(method).then(value=>{if(active)setShopQuote(value);}).catch(e=>{if(active)setError(e);});
+    }
+    return ()=>{active=false;};
+  }, [review, method, r.data?.checkout?.cart?.updatedAt, r.data?.sellerDelivery]);
+  useEffect(() => {
+    let active=true;
+    if (r.data?.policy?.walletPayments?.enabled) myFuzcakeWallet().then(value=>{if(active)setWallet(value);}).catch(()=>{if(active)setWallet(null);});
+    return ()=>{active=false;};
   }, [r.data?.policy]);
   const [agreed, setAgreed] = useState(false);
-  const [review, setReview] = useState(false);
   const [addressForm] = Form.useForm();
   useEffect(() => {
     const address = r.data?.addresses?.find(a => a.isDefault);
@@ -275,7 +292,7 @@ export function Checkout({ user, cartChanged }) {
   }
   async function place(c, policy) {
     const blockers = placementBlockers({checkout: c, policy, method, review, agreed, busy,
-      reference: r.data?.pending?.clientReference || nonce, sellerDelivery: r.data?.sellerDelivery});
+      reference: r.data?.pending?.clientReference || nonce, sellerDelivery: r.data?.sellerDelivery, shopQuote, shopAccepted, walletReady: !!wallet});
     if (blockers.length) { setError(Error(blockers[0].message)); return; }
     if (!review) {
       setError(Error("Review your order before placing it."));
@@ -293,7 +310,9 @@ export function Checkout({ user, cartChanged }) {
         currency: c.cart.totalPrice.gross.currency,
         expectedTotal: String(c.cart.totalPrice.gross.amount),
         expectedUpdatedAt: c.cart.updatedAt,
-        termsVersion: policy.orders.termsVersion,
+        termsVersion: method === "FUZCAKE_WALLET" ? policy.walletPayments.termsVersion : policy.orders.termsVersion,
+        ...(method === "FUZCAKE_WALLET" ? {walletScope:wallet?.ownerScope,walletTermsDigest:policy.walletPayments.termsDigest} : {}),
+        ...(shopQuote ? {multiShopDigest:shopQuote.quoteDigest,multiShopAccepted:shopAccepted} : {}),
       });
       completed(result.placement);
     } catch (e) {
@@ -316,7 +335,7 @@ export function Checkout({ user, cartChanged }) {
         {({ checkout: c, addresses, policy, pending, sellerDelivery, defaultsError }) => {
           const reference = pending?.clientReference || nonce;
           const blockers = placementBlockers({checkout: c, policy, method, review, agreed, busy,
-            reference, sellerDelivery});
+            reference, sellerDelivery, shopQuote, shopAccepted, walletReady: !!wallet});
           const visibleBlockers = blockers.filter(reason => !["REVIEW", "TERMS", "BUSY"].includes(reason.code));
           const recovery = (reference && (
                 <Alert
@@ -550,6 +569,7 @@ export function Checkout({ user, cartChanged }) {
                       value={method}
                       onChange={(e) => setMethod(e.target.value)}
                     >
+                      {policy.walletPayments?.enabled && wallet && <Radio value="FUZCAKE_WALLET">fuzcake test credit · Available {money({amount:wallet.availableBalance,currency:wallet.currency})}</Radio>}
                       <Radio value="COD" disabled={!paymentAvailable("COD", policy)}>
                         Cash on delivery
                       </Radio>
@@ -563,11 +583,10 @@ export function Checkout({ user, cartChanged }) {
                     <p className="muted">
                       {method === "COD" ? policy.orders.codInstructions
                         : method === "HELD_TRANSFER" ? policy.orderGovernance?.transferInstructions
-                        : "No payment method is available for placing an order."}
+                        : method === "FUZCAKE_WALLET" ? policy.walletPayments?.instructions : "No payment method is available for placing an order."}
                     </p>
                     <p>
-                      Payment is not marked as collected when you place the
-                      order.
+                      {method === "FUZCAKE_WALLET" ? "The full test-credit total is reserved at submission. Each shop settles separately." : "Payment is not marked as collected when you place the order."}
                     </p>
                   </Card>
                 </div>
@@ -594,8 +613,9 @@ export function Checkout({ user, cartChanged }) {
                     <p>
                       Payment:{" "}
                       {method === "COD" ? "Cash on delivery"
-                        : method === "HELD_TRANSFER" ? "Held bank transfer" : "No payment method available"}
+                        : method === "HELD_TRANSFER" ? "Held bank transfer" : method === "FUZCAKE_WALLET" ? "fuzcake test credit" : "No payment method available"}
                     </p>
+                    {method === "FUZCAKE_WALLET" && <p>{policy.walletPayments.instructions}</p>}
                     {sellerDelivery?.groups?.map((g) => {
                       const o = g.options.find((o) => o.id === g.selected_id);
                       return (
@@ -604,6 +624,7 @@ export function Checkout({ user, cartChanged }) {
                         </p>
                       );
                     })}
+                    {shopQuote && <section aria-label="Shop payment allocations"><h3>Payment by shop</h3>{shopQuote.shops.map(shop=><p key={shop.storeId}>{shop.storeName}: {money(shop.amount)} · Checkout shipping share {money(shop.nativeShipping)}</p>)}<p>{shopQuote.instructions}</p><Checkbox checked={shopAccepted} onChange={event=>setShopAccepted(event.target.checked)}>I accept these shop allocations and terms.</Checkbox></section>}
                     <Button
                       icon={<MaterialIcon name="chevron_left" />}
                       onClick={() => setReview(false)}
@@ -656,7 +677,7 @@ export function Checkout({ user, cartChanged }) {
                     checked={agreed}
                     onChange={(e) => setAgreed(e.target.checked)}
                   >
-                    I agree to the order terms ({policy.orders.termsVersion})
+                    I agree to the order terms ({method === "FUZCAKE_WALLET" ? policy.walletPayments.termsVersion : policy.orders.termsVersion})
                     and the displayed total.
                   </Checkbox>}
                   <Button

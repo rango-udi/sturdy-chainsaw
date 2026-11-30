@@ -8,6 +8,44 @@ mutation RefreshMyOrderPaymentOverview($orderId: ID!) {
   refreshMyOrderPaymentOverview(orderId: $orderId) {
     ok
     overview {
+      walletAllocations {
+        platformFeeCollected
+        platformFee {
+          amount
+          currency
+        }
+        sellerAmount {
+          amount
+          currency
+        }
+        id
+        orderId
+        storeName
+        amount {
+          amount
+          currency
+        }
+        status
+        revision
+        releaseDays
+        releaseAt
+        hasOpenCase
+        releaseReviewRequired
+        terms
+        source
+        testCredit
+        nativePaymentCreated
+        createdAt
+        updatedAt
+        completedAt
+        events {
+          revision
+          status
+          kind
+          displayName
+          createdAt
+        }
+      }
       walletCredit {
         platformFeeCollected
         platformFee {

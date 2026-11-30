@@ -2031,6 +2031,38 @@ query AdminGradingSubmissions($first: Int, $beforeId: ID, $status: String) {
 }
 ```
 
+## adminHeldOrderFundAllocations
+
+`query` → `[HeldOrderFunds!]!` · resolver: `apps.commerce.multi_shop_schema`.
+
+
+
+| Argument | GraphQL type | req/opt/def | Default | Description |
+|---|---|---|---|---|
+| `orderId` | `ID!` | req | `—` |  |
+
+```graphql
+query AdminHeldOrderFundAllocations($orderId: ID!) {
+  adminHeldOrderFundAllocations(orderId: $orderId) {
+    id
+    allocationId
+    storeId
+    orderId
+    status
+    revision
+    amount
+    currency
+    buyerCompleted
+    sellersCompleted
+    sellersRequired
+    source
+    bankTransferPerformed
+    pspHoldVerified
+    instructions
+  }
+}
+```
+
 ## adminHeldOrderFunds
 
 `query` → `HeldOrderFunds` · resolver: `apps.commerce.governance_schema`.
@@ -2040,10 +2072,14 @@ query AdminGradingSubmissions($first: Int, $beforeId: ID, $status: String) {
 | Argument | GraphQL type | req/opt/def | Default | Description |
 |---|---|---|---|---|
 | `orderId` | `ID!` | req | `—` |  |
+| `allocationId` | `ID` | opt | `—` |  |
 
 ```graphql
-query AdminHeldOrderFunds($orderId: ID!) {
-  adminHeldOrderFunds(orderId: $orderId) {
+query AdminHeldOrderFunds($orderId: ID!, $allocationId: ID) {
+  adminHeldOrderFunds(orderId: $orderId, allocationId: $allocationId) {
+    id
+    allocationId
+    storeId
     orderId
     status
     revision
@@ -2069,11 +2105,16 @@ query AdminHeldOrderFunds($orderId: ID!) {
 | Argument | GraphQL type | req/opt/def | Default | Description |
 |---|---|---|---|---|
 | `orderId` | `ID!` | req | `—` |  |
+| `allocationId` | `ID` | opt | `—` |  |
 | `beforeId` | `ID` | opt | `—` |  |
 
 ```graphql
-query AdminHeldOrderFundsHistory($orderId: ID!, $beforeId: ID) {
-  adminHeldOrderFundsHistory(orderId: $orderId, beforeId: $beforeId) {
+query AdminHeldOrderFundsHistory($orderId: ID!, $allocationId: ID, $beforeId: ID) {
+  adminHeldOrderFundsHistory(
+    orderId: $orderId
+    allocationId: $allocationId
+    beforeId: $beforeId
+  ) {
     id
     kind
     actorKind
@@ -2494,6 +2535,104 @@ query AdminOrderOverview($dateFrom: Date!, $dateTo: Date!) {
       }
     }
     settlementVerified
+  }
+}
+```
+
+## adminOrderShopPurchases
+
+`query` → `[OrderShopPurchase!]!` · resolver: `apps.commerce.multi_shop_schema`.
+
+
+
+| Argument | GraphQL type | req/opt/def | Default | Description |
+|---|---|---|---|---|
+| `orderId` | `ID!` | req | `—` |  |
+
+```graphql
+query AdminOrderShopPurchases($orderId: ID!) {
+  adminOrderShopPurchases(orderId: $orderId) {
+    orderId
+    allocationId
+    entitlementId
+    storeId
+    storeName
+    currency
+    amount {
+      amount
+      currency
+    }
+    allocationSource
+    paymentMethod
+    placementState
+    preparationStatus
+    deliveryStatus
+    shipmentRevision
+    receipt {
+      orderId
+      entitlementId
+      storeId
+      confirmed
+      confirmedAt
+      shipmentRevision
+      reviewWindowDays
+      source
+    }
+    walletPayment {
+      platformFeeCollected
+      platformFee {
+        amount
+        currency
+      }
+      sellerAmount {
+        amount
+        currency
+      }
+      id
+      orderId
+      storeName
+      amount {
+        amount
+        currency
+      }
+      status
+      revision
+      releaseDays
+      releaseAt
+      hasOpenCase
+      releaseReviewRequired
+      terms
+      source
+      testCredit
+      nativePaymentCreated
+      createdAt
+      updatedAt
+      completedAt
+      events {
+        revision
+        status
+        kind
+        displayName
+        createdAt
+      }
+    }
+    heldFunds {
+      id
+      allocationId
+      storeId
+      orderId
+      status
+      revision
+      amount
+      currency
+      buyerCompleted
+      sellersCompleted
+      sellersRequired
+      source
+      bankTransferPerformed
+      pspHoldVerified
+      instructions
+    }
   }
 }
 ```
@@ -4760,6 +4899,28 @@ query Me {
     locale
     dateJoined
     updatedAt
+  }
+}
+```
+
+## multiShopPolicy
+
+`query` → `MultiShopPolicy!` · resolver: `apps.commerce.multi_shop_schema`.
+
+
+
+No arguments.
+
+```graphql
+query MultiShopPolicy {
+  multiShopPolicy {
+    enabled
+    maxShops
+    quoteMinutes
+    termsVersion
+    instructions
+    currencies
+    allocationMethod
   }
 }
 ```
@@ -7243,6 +7404,38 @@ query MyGradingSubmissions($first: Int, $beforeId: ID, $status: String) {
 }
 ```
 
+## myHeldOrderFundAllocations
+
+`query` → `[HeldOrderFunds!]!` · resolver: `apps.commerce.multi_shop_schema`.
+
+
+
+| Argument | GraphQL type | req/opt/def | Default | Description |
+|---|---|---|---|---|
+| `orderId` | `ID!` | req | `—` |  |
+
+```graphql
+query MyHeldOrderFundAllocations($orderId: ID!) {
+  myHeldOrderFundAllocations(orderId: $orderId) {
+    id
+    allocationId
+    storeId
+    orderId
+    status
+    revision
+    amount
+    currency
+    buyerCompleted
+    sellersCompleted
+    sellersRequired
+    source
+    bankTransferPerformed
+    pspHoldVerified
+    instructions
+  }
+}
+```
+
 ## myHeldOrderFunds
 
 `query` → `HeldOrderFunds` · resolver: `apps.commerce.governance_schema`.
@@ -7252,10 +7445,14 @@ query MyGradingSubmissions($first: Int, $beforeId: ID, $status: String) {
 | Argument | GraphQL type | req/opt/def | Default | Description |
 |---|---|---|---|---|
 | `orderId` | `ID!` | req | `—` |  |
+| `allocationId` | `ID` | opt | `—` |  |
 
 ```graphql
-query MyHeldOrderFunds($orderId: ID!) {
-  myHeldOrderFunds(orderId: $orderId) {
+query MyHeldOrderFunds($orderId: ID!, $allocationId: ID) {
+  myHeldOrderFunds(orderId: $orderId, allocationId: $allocationId) {
+    id
+    allocationId
+    storeId
     orderId
     status
     revision
@@ -7281,11 +7478,16 @@ query MyHeldOrderFunds($orderId: ID!) {
 | Argument | GraphQL type | req/opt/def | Default | Description |
 |---|---|---|---|---|
 | `orderId` | `ID!` | req | `—` |  |
+| `allocationId` | `ID` | opt | `—` |  |
 | `beforeId` | `ID` | opt | `—` |  |
 
 ```graphql
-query MyHeldOrderFundsHistory($orderId: ID!, $beforeId: ID) {
-  myHeldOrderFundsHistory(orderId: $orderId, beforeId: $beforeId) {
+query MyHeldOrderFundsHistory($orderId: ID!, $allocationId: ID, $beforeId: ID) {
+  myHeldOrderFundsHistory(
+    orderId: $orderId
+    allocationId: $allocationId
+    beforeId: $beforeId
+  ) {
     id
     kind
     actorKind
@@ -7573,6 +7775,62 @@ query MyMessagingAccess {
     uploadsEnabled
     maxFileBytes
     mediaRetentionDays
+  }
+}
+```
+
+## myMultiShopQuote
+
+`query` → `MultiShopQuote!` · resolver: `apps.commerce.multi_shop_schema`.
+
+
+
+| Argument | GraphQL type | req/opt/def | Default | Description |
+|---|---|---|---|---|
+| `paymentMethod` | `String` | def | `"COD"` |  |
+
+```graphql
+query MyMultiShopQuote($paymentMethod: String) {
+  myMultiShopQuote(paymentMethod: $paymentMethod) {
+    paymentMethod
+    expectedUpdatedAt
+    currency
+    total {
+      amount
+      currency
+    }
+    termsVersion
+    instructions
+    allocationMethod
+    quoteDigest
+    expiresAt
+    shops {
+      storeId
+      storeName
+      quantity
+      amount {
+        amount
+        currency
+      }
+      merchandise {
+        amount
+        currency
+      }
+      originalGross {
+        amount
+        currency
+      }
+      adjustment {
+        amount
+        currency
+      }
+      nativeShipping {
+        amount
+        currency
+      }
+      deliveryName
+      feePayer
+    }
   }
 }
 ```
@@ -8087,6 +8345,44 @@ query MyOrderParticipants($orderId: ID!) {
 ```graphql
 query MyOrderPaymentOverview($orderId: ID!) {
   myOrderPaymentOverview(orderId: $orderId) {
+    walletAllocations {
+      platformFeeCollected
+      platformFee {
+        amount
+        currency
+      }
+      sellerAmount {
+        amount
+        currency
+      }
+      id
+      orderId
+      storeName
+      amount {
+        amount
+        currency
+      }
+      status
+      revision
+      releaseDays
+      releaseAt
+      hasOpenCase
+      releaseReviewRequired
+      terms
+      source
+      testCredit
+      nativePaymentCreated
+      createdAt
+      updatedAt
+      completedAt
+      events {
+        revision
+        status
+        kind
+        displayName
+        createdAt
+      }
+    }
     walletCredit {
       platformFeeCollected
       platformFee {
@@ -8393,6 +8689,129 @@ query MyOrderSellerProgress($orderId: ID!) {
       message
       createdAt
     }
+  }
+}
+```
+
+## myOrderShopPurchases
+
+`query` → `[OrderShopPurchase!]!` · resolver: `apps.commerce.multi_shop_schema`.
+
+
+
+| Argument | GraphQL type | req/opt/def | Default | Description |
+|---|---|---|---|---|
+| `orderId` | `ID!` | req | `—` |  |
+
+```graphql
+query MyOrderShopPurchases($orderId: ID!) {
+  myOrderShopPurchases(orderId: $orderId) {
+    orderId
+    allocationId
+    entitlementId
+    storeId
+    storeName
+    currency
+    amount {
+      amount
+      currency
+    }
+    allocationSource
+    paymentMethod
+    placementState
+    preparationStatus
+    deliveryStatus
+    shipmentRevision
+    receipt {
+      orderId
+      entitlementId
+      storeId
+      confirmed
+      confirmedAt
+      shipmentRevision
+      reviewWindowDays
+      source
+    }
+    walletPayment {
+      platformFeeCollected
+      platformFee {
+        amount
+        currency
+      }
+      sellerAmount {
+        amount
+        currency
+      }
+      id
+      orderId
+      storeName
+      amount {
+        amount
+        currency
+      }
+      status
+      revision
+      releaseDays
+      releaseAt
+      hasOpenCase
+      releaseReviewRequired
+      terms
+      source
+      testCredit
+      nativePaymentCreated
+      createdAt
+      updatedAt
+      completedAt
+      events {
+        revision
+        status
+        kind
+        displayName
+        createdAt
+      }
+    }
+    heldFunds {
+      id
+      allocationId
+      storeId
+      orderId
+      status
+      revision
+      amount
+      currency
+      buyerCompleted
+      sellersCompleted
+      sellersRequired
+      source
+      bankTransferPerformed
+      pspHoldVerified
+      instructions
+    }
+  }
+}
+```
+
+## myOrderShopReceipt
+
+`query` → `ShopReceipt!` · resolver: `apps.commerce.multi_shop_schema`.
+
+
+
+| Argument | GraphQL type | req/opt/def | Default | Description |
+|---|---|---|---|---|
+| `entitlementId` | `ID!` | req | `—` |  |
+
+```graphql
+query MyOrderShopReceipt($entitlementId: ID!) {
+  myOrderShopReceipt(entitlementId: $entitlementId) {
+    orderId
+    entitlementId
+    storeId
+    confirmed
+    confirmedAt
+    shipmentRevision
+    reviewWindowDays
+    source
   }
 }
 ```
@@ -8723,6 +9142,8 @@ query MyProductReviewEligibility($orderId: ID!) {
       productId
       productName
       reviewed
+      deadline
+      expired
     }
     deadline
     expired

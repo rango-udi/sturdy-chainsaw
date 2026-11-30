@@ -22,3 +22,6 @@ export const sellerProgress = (orderId) =>
   call("myOrderSellerProgress", { orderId });
 
 export const sellerDelivery = orderId => call("myOrderSellerDelivery",{orderId});
+
+export const shopPurchases = orderId => call("myOrderShopPurchases",{orderId});
+export const confirmShopReceipt = values => call("confirmMyOrderShopReceipt",values);

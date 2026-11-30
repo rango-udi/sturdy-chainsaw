@@ -18,7 +18,7 @@ class Command(BaseCommand):
         # The held-funds exclusion adds a nullable join. PostgreSQL cannot lock
         # its nullable side; this command locks only the inquiries it may purge.
         ids=list(OrderCancellationRequest.objects.select_for_update(of=('self',)).filter(closed_at__lt=cutoff,
-            status__in=['COMPLETED','REJECTED','WITHDRAWN']).exclude(placement__held_funds__status__in=['HELD','RELEASE_READY','REFUND_READY']).order_by('id').values_list('pk',flat=True)[:policy['cleanup_batch_size']])
+            status__in=['COMPLETED','REJECTED','WITHDRAWN']).exclude(placement__held_fund_allocations__status__in=['HELD','RELEASE_READY','REFUND_READY']).order_by('id').values_list('pk',flat=True)[:policy['cleanup_batch_size']])
         OrderCancellationEvent.objects.filter(request_id__in=ids).delete()
         count=OrderCancellationRequest.objects.filter(pk__in=ids).delete()[0]
         self.stdout.write(f'Expired cancellation inquiries removed: {count}.')

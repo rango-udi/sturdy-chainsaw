@@ -69,6 +69,8 @@ class ReviewableProduct(graphene.ObjectType):
     product_id=graphene.ID(required=True)
     product_name=graphene.String(required=True)
     reviewed=graphene.Boolean(required=True)
+    deadline=graphene.DateTime()
+    expired=graphene.Boolean()
 
 
 class ProductReviewEligibility(graphene.ObjectType):

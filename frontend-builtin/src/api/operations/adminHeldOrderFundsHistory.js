@@ -4,8 +4,12 @@
 import { graphql } from '../client.js';
 
 export const document = /* GraphQL */ `
-query AdminHeldOrderFundsHistory($orderId: ID!, $beforeId: ID) {
-  adminHeldOrderFundsHistory(orderId: $orderId, beforeId: $beforeId) {
+query AdminHeldOrderFundsHistory($orderId: ID!, $allocationId: ID, $beforeId: ID) {
+  adminHeldOrderFundsHistory(
+    orderId: $orderId
+    allocationId: $allocationId
+    beforeId: $beforeId
+  ) {
     id
     kind
     actorKind
@@ -28,6 +32,17 @@ const metadata = {
       "name": "orderId",
       "type": "ID!",
       "required": true,
+      "default": null,
+      "hasDefault": false,
+      "description": "",
+      "scalar": "ID",
+      "json": false,
+      "options": []
+    },
+    {
+      "name": "allocationId",
+      "type": "ID",
+      "required": false,
       "default": null,
       "hasDefault": false,
       "description": "",

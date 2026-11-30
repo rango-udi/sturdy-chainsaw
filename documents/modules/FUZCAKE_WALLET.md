@@ -96,7 +96,7 @@ Migration `fuzcake.0007_wallet_topups` là thay đổi local database, không g�
 
 ## Mua hàng bằng credit fuzcake
 
-[WALLET_ORDER_PAYMENTS](WALLET_ORDER_PAYMENTS.md) cung cấp luồng mua đơn một shop bằng credit: RESERVED/HELD, full refund trước bàn giao sau hủy đã xác nhận, và chuyển sang ví seller đủ điều kiện. Wallet.balance là tổng credit; held_balance làm giảm khả dụng. Statement thêm ORDER_DEBIT/ORDER_CREDIT theo liên kết thật. Điều khoản, waiting period và consent theo đơn riêng; nạp tiền không phải thanh toán cho đơn.
+[WALLET_ORDER_PAYMENTS](WALLET_ORDER_PAYMENTS.md) cung cấp luồng mua đơn một hoặc nhiều shop bằng credit: RESERVED/HELD, full refund trước bàn giao sau hủy đã xác nhận, và chuyển sang ví seller đủ điều kiện. Wallet.balance là tổng credit; held_balance làm giảm khả dụng. Statement thêm ORDER_DEBIT/ORDER_CREDIT theo liên kết thật. Điều khoản, waiting period và consent theo đơn riêng; nạp tiền không phải thanh toán cho đơn.
 
 ## Tra cứu nghĩa vụ và đối soát
 

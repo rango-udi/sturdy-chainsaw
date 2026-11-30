@@ -58,7 +58,8 @@ def local_guard(user,row,order,expected_revision):
     if row.requester_kind not in ('CUSTOMER','SELLER') or row.status!='AWAITING_NATIVE_CANCELLATION' or row.attention_reasons:raise DomainError(ErrorCode.CANCELLATION_STATE)
     if row.requester_kind=='SELLER':seller_gate(user)
     from apps.auctions.checkout import cancellable_review
-    if (order.state!='CREATED' and not cancellable_review(order)) or c.eligibility(order,order.snapshot):raise DomainError(ErrorCode.CANCELLATION_STATE)
+    from .multi_shop import cancellable_review as cancellable_multi_shop
+    if (order.state!='CREATED' and not cancellable_review(order) and not cancellable_multi_shop(order)) or c.eligibility(order,order.snapshot):raise DomainError(ErrorCode.CANCELLATION_STATE)
     if Execution.objects.filter(placement=order).exists():raise DomainError(ErrorCode.CONFLICT,'orderId')
     if SellerOrderWork.objects.filter(entitlement__placement=order,status='HANDED_OVER').exists():raise DomainError(ErrorCode.CANCELLATION_STATE)
     if DemoShipmentEvent.objects.filter(shipment__placement=order).exclude(status__in=['CREATED','CANCELED']).exists():
@@ -74,6 +75,12 @@ def seller_scope(row,order,native,lock=False):
     store=stores.filter(pk=entitlement.store_id,owner_id=row.requester_id,is_suspended=False).first()
     if store is None or not User.objects.filter(pk=row.requester_id,is_active=True,role__in=['SELLER','ADMIN']).exists():
         raise DomainError(ErrorCode.CANCELLATION_STATE)
+    if order.shop_allocations.exists():
+        from .multi_shop import validate_allocations
+        from .order_governance import verify_full_binding
+        validate_allocations(order)
+        verify_full_binding(order,native)
+        return
     if OrderSellerEntitlement.objects.filter(placement=order).exclude(pk=entitlement.pk).exists():
         raise DomainError(ErrorCode.SELLER_ORDER_MAPPING_CHANGED)
     try:
