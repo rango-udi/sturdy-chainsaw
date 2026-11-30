@@ -209,6 +209,20 @@ class ConfirmSignInEmailVerification(graphene.Mutation):
         return execute(services.confirm_sign_in_email_verification, request=info.context, **arguments)
 
 
+class ConfirmSocialEmailVerification(graphene.Mutation):
+    """Confirm provider signup email ownership using its single-use mailbox proof."""
+
+    class Arguments:
+        token = graphene.String(required=True)
+
+    Output = Result
+
+    @staticmethod
+    def mutate(root, info, token):
+        return execute(services.consume_token, request=info.context, token=token,
+                       purpose='VERIFY_EMAIL', allow_anonymous=True)
+
+
 class ResetPassword(graphene.Mutation):
     """Set a validated password using an unexpired recovery proof."""
 
@@ -239,8 +253,9 @@ class AccountQuery(graphene.ObjectType):
     def resolve_login_methods(root, info):
         """List local identifiers; provider-based methods are never fabricated."""
         user = services.require_user(info.context)
-        return ['USERNAME_PASSWORD'] + (['EMAIL_PASSWORD'] if user.email else []) + (
+        methods = ['USERNAME_PASSWORD'] + (['EMAIL_PASSWORD'] if user.email else []) + (
             ['PHONE_PASSWORD'] if user.phone_number else [])
+        return methods + sorted(identity.provider for identity in user.social_identities.all())
 
 
 class AccountMutation(graphene.ObjectType):
@@ -254,6 +269,7 @@ class AccountMutation(graphene.ObjectType):
     request_email_verification = RequestEmailVerification.Field()
     request_sign_in_email_verification = RequestSignInEmailVerification.Field()
     confirm_sign_in_email_verification = ConfirmSignInEmailVerification.Field()
+    confirm_social_email_verification = ConfirmSocialEmailVerification.Field()
     verify_email = VerifyEmail.Field()
     request_password_recovery = RequestPasswordRecovery.Field()
     reset_password = ResetPassword.Field()

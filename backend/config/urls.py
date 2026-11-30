@@ -6,6 +6,7 @@ from django.contrib.auth.views import LogoutView
 from apps.activity.views import dashboard
 from apps.activity.api import endpoint as activity_api
 from apps.accounts.views import RateLimitedLoginView
+from apps.accounts.social_auth import callback as social_auth_callback, start as social_auth_start
 from apps.accounts.identity_images import serve as identity_evidence_image
 from apps.grading.batch_proofs import serve as grading_batch_proof
 from apps.grading.receipt_images import serve as grading_intake_image
@@ -63,6 +64,8 @@ urlpatterns = [
     path('activity/', dashboard, name='activity-dashboard'),
     path('activity/login/', RateLimitedLoginView.as_view(template_name='activity/login.html', next_page='/activity/'), name='activity-login'),
     path('activity/logout/', LogoutView.as_view(next_page='/activity/login/'), name='activity-logout'),
+    path('auth/social/<str:provider>/start/', social_auth_start, name='social-auth-start'),
+    path('auth/social/<str:provider>/callback/', social_auth_callback, name='social-auth-callback'),
     path("api/activity/", activity_placeholder),
     path("health/live/", live), path("health/ready/", ready),
     path("auth/csrf/", csrf),

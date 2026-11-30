@@ -3480,6 +3480,54 @@ mutation ConfirmSignInEmailVerification($identifier: String!, $password: String!
 }
 ```
 
+## confirmSocialEmailVerification
+
+`mutation` → `Result` · resolver: `apps.accounts.schema`.
+
+Confirm provider signup email ownership using its single-use mailbox proof.
+
+| Argument | GraphQL type | req/opt/def | Default | Description |
+|---|---|---|---|---|
+| `token` | `String!` | req | `—` |  |
+
+```graphql
+mutation ConfirmSocialEmailVerification($token: String!) {
+  confirmSocialEmailVerification(token: $token) {
+    ok
+    user {
+      id
+      username
+      displayName
+      email
+      phoneNumber
+      emailVerified
+      phoneVerified
+      role
+      firstName
+      lastName
+      bio
+      locale
+      dateJoined
+      updatedAt
+    }
+    errors {
+      code
+      severity
+      field
+      message
+      params
+    }
+    warnings {
+      code
+      severity
+      field
+      message
+      params
+    }
+  }
+}
+```
+
 ## createGradingBatch
 
 `mutation` → `BatchResult` · resolver: `apps.grading.batch_schema`.

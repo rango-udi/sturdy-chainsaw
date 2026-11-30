@@ -266,7 +266,7 @@ def request_recovery(request, email):
     return True
 
 
-def consume_token(request, token, purpose, new_password=None, *, credential_owner=None):
+def consume_token(request, token, purpose, new_password=None, *, credential_owner=None, allow_anonymous=False):
     """Consume an unexpired proof once; verification additionally requires its owner."""
     throttle('token-ip:' + request.META.get('REMOTE_ADDR', ''))
     if purpose not in ('VERIFY_EMAIL', 'RESET_PASSWORD') or not token or len(token) > max(256, settings.AUTH_TOKEN_BYTES * 2):
@@ -286,6 +286,9 @@ def consume_token(request, token, purpose, new_password=None, *, credential_owne
         if purpose == 'VERIFY_EMAIL':
             if credential_owner is not None:
                 if credential_owner.pk != user.pk or credential_owner.password != user.password:
+                    raise DomainError(ErrorCode.TOKEN_INVALID, 'token')
+            elif allow_anonymous:
+                if not user.social_identities.exists():
                     raise DomainError(ErrorCode.TOKEN_INVALID, 'token')
             elif require_user(request).pk != user.pk:
                 raise DomainError(ErrorCode.TOKEN_INVALID, 'token')

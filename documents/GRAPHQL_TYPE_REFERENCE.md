@@ -4801,6 +4801,7 @@ Authoritative active storefront attached to a published managed product.
 
 | Field | Type | Default for input | Description |
 |---|---|---|---|
+| `socialLogin` | `SocialLoginPolicy!` | — |  |
 | `directMessaging` | `DirectMessagingPolicy!` | — |  |
 | `walletPayments` | `WalletPaymentsPolicy!` | — |  |
 | `productReviews` | `ProductReviewsPolicy!` | — |  |
@@ -5739,6 +5740,15 @@ Actual operator timeline with role-restricted audit references.
 | `changed` | `Boolean!` | — |  |
 | `shipment` | `ShipmentRecord` | — |  |
 | `errors` | `[IssueType!]!` | — |  |
+
+## SocialLoginPolicy
+
+Provider availability for clients; OAuth credentials remain server-only.
+
+| Field | Type | Default for input | Description |
+|---|---|---|---|
+| `google` | `Boolean!` | — |  |
+| `facebook` | `Boolean!` | — |  |
 
 ## StartVnpaySandboxPayment
 

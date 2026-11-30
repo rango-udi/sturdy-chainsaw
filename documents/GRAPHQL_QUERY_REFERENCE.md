@@ -10640,6 +10640,10 @@ No arguments.
 ```graphql
 query PublicConfig {
   publicConfig {
+    socialLogin {
+      google
+      facebook
+    }
     directMessaging {
       enabled
       uploadsEnabled

@@ -6,6 +6,10 @@ import { graphql } from '../client.js';
 export const document = /* GraphQL */ `
 query PublicConfig {
   publicConfig {
+    socialLogin {
+      google
+      facebook
+    }
     directMessaging {
       enabled
       uploadsEnabled

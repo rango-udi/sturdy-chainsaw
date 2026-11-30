@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Direct dependencies. requirements.txt is the fully resolved lock for Python 3.12.
+Authlib==1.6.5
 Django==5.2.18
 graphene-django==3.2.3
 celery[redis]==5.5.3
