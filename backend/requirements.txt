@@ -26,6 +26,7 @@ psycopg==3.2.9
 psycopg-binary==3.2.9
 python-dateutil==2.9.0.post0
 redis==5.2.1
+requests==2.34.2
 six==1.17.0
 sqlparse==0.6.0
 text-unidecode==1.3

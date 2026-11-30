@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Server-side Google and Facebook OAuth; browser sessions remain Django sessions."""
 import json
+import logging
 import secrets
 from datetime import timedelta
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -34,6 +35,7 @@ PROVIDERS = {
     },
 }
 PENDING_SESSION_KEY = 'social_oauth_pending'
+logger = logging.getLogger(__name__)
 
 
 def _provider_config(provider):
@@ -139,6 +141,7 @@ def start(request, provider):
         except Exception as error:
             if isinstance(error, DomainError):
                 raise
+            logger.exception('OAuth authorization URL creation failed for provider=%s', provider)
             raise DomainError(ErrorCode.PROVIDER_UNAVAILABLE) from error
         query = parse_qs(urlsplit(response['Location']).query)
         state = query.get('state', [None])[0]
